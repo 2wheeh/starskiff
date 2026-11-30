@@ -6,7 +6,7 @@ import type { OptionalInstanceSource } from '../source.js'
 
 /** Official THORChain mainnet v3.21.1 image (linux/amd64; arm64 needs emulation). */
 export const THORNODE_DEFAULT_IMAGE =
-  'registry.gitlab.com/thorchain/thornode@sha256:73eb15224d1e797591ebeb92d057540f9c1cdcc8994d166f1acfd17a45def073'
+  'registry.gitlab.com/thorchain/thornode@sha256:32ebe93aebba136b7609c70673730398a0fde0f7aa2fb18b5d4f9f91a5c11a20'
 
 export type ThornodeParameters = Omit<CosmosChainParameters, 'image' | 'extraValidators' | 'validatorStake' | 'denom' | 'prefix'> & OptionalInstanceSource & {
   patchGenesis?: (genesis: Genesis) => Genesis
