@@ -39,6 +39,7 @@ Follow an existing thin wrapper (`package/src/instances/`): resolve the image (p
 
 ## Commands
 
+- Use Node.js 22.18.0+ (22.x), 24.11.0+ (24.x), or 26.0.0+ for Vite+ development.
 - `vp install` installs the workspace from the pnpm lockfile.
 - `vp check` runs formatting, lint, and type checks. `vp run build` builds and validates the npm package.
 - `vp run test:unit` runs without chain runtimes. `vp run test:integration` uses Docker images and Hermes when available.

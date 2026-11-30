@@ -14,6 +14,8 @@ See the [package README](./package/README.md) for full usage.
 
 ## Development
 
+Use Node.js 22.18.0+ (22.x), 24.11.0+ (24.x), or 26.0.0+ for workspace development.
+
 Install the [Vite+ CLI](https://viteplus.dev/guide/), then run from the workspace root.
 
 ```sh
