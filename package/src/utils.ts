@@ -20,16 +20,21 @@ const addressPattern = /^(0x|0X)?[0-9a-fA-F]{40}$/
  */
 export function toChecksumAddress(address: string): string {
   if (!addressPattern.test(address)) {
-    throw new Error(`toChecksumAddress: "${address}" is not a 40-hex-digit address (optionally 0x-prefixed).`)
+    throw new Error(
+      `toChecksumAddress: "${address}" is not a 40-hex-digit address (optionally 0x-prefixed).`,
+    )
   }
 
-  const hex = (address.startsWith('0x') || address.startsWith('0X') ? address.slice(2) : address).toLowerCase()
+  const hex = (
+    address.startsWith('0x') || address.startsWith('0X') ? address.slice(2) : address
+  ).toLowerCase()
   const hashHex = bytesToHex(keccak_256(utf8ToBytes(hex)))
 
   let checksummed = ''
   for (let i = 0; i < hex.length; i++) {
     const char = hex[i]
-    checksummed += /[a-f]/.test(char) && Number.parseInt(hashHex[i], 16) >= 8 ? char.toUpperCase() : char
+    checksummed +=
+      /[a-f]/.test(char) && Number.parseInt(hashHex[i], 16) >= 8 ? char.toUpperCase() : char
   }
   return `0x${checksummed}`
 }
@@ -86,9 +91,7 @@ export function toArgs(
   return Object.entries(obj).flatMap(([key, value]) => {
     if (value === undefined) return []
 
-    const flag = `--${key
-      .replace(/([a-z])([A-Z])/g, `$1${separator}$2`)
-      .toLowerCase()}`
+    const flag = `--${key.replace(/([a-z])([A-Z])/g, `$1${separator}$2`).toLowerCase()}`
 
     if (value === true) return [flag]
     if (value === false) return []

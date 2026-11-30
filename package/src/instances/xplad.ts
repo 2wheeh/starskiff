@@ -27,10 +27,11 @@ export const XPLA_DEFAULT_PRECOMPILES: readonly string[] = [
  */
 export const XPLA_DEFAULT_IMAGE = 'ghcr.io/xpladev/xpla:v1.14.0-rc4'
 
-export type XpladParameters = Omit<CosmosEvmChainParameters, 'image'> & OptionalInstanceSource & {
-  /** Chain-specific genesis patch, chained after xplad's defaults. */
-  patchGenesis?: (genesis: Genesis) => Genesis
-}
+export type XpladParameters = Omit<CosmosEvmChainParameters, 'image'> &
+  OptionalInstanceSource & {
+    /** Chain-specific genesis patch, chained after xplad's defaults. */
+    patchGenesis?: (genesis: Genesis) => Genesis
+  }
 
 /**
  * Defines an xplad (XPLA) instance.
@@ -66,7 +67,7 @@ export const xplad = Instance.define((parameters?: XpladParameters) => {
     prefix = 'xpla',
     // 18-decimal denom needs large amounts: xpla DefaultPowerReduction ~ 1.37e12
     validatorBalance = '100000000000000000000000', // 1e23
-    validatorStake = '10000000000000000000000',    // 1e22
+    validatorStake = '10000000000000000000000', // 1e22
     patchGenesis: userPatch,
     ...rest
   } = params
@@ -83,7 +84,14 @@ export const xplad = Instance.define((parameters?: XpladParameters) => {
     'activeStaticPrecompiles' in params ? params.activeStaticPrecompiles : XPLA_DEFAULT_PRECOMPILES
 
   return cosmosEvmBase({
-    binary, name: 'xpla', chainId, denom, prefix, validatorBalance, validatorStake, ...rest,
+    binary,
+    name: 'xpla',
+    chainId,
+    denom,
+    prefix,
+    validatorBalance,
+    validatorStake,
+    ...rest,
     image,
     activeStaticPrecompiles,
     patchGenesis: (genesis) => {
@@ -104,22 +112,25 @@ export const xplad = Instance.define((parameters?: XpladParameters) => {
         // If denom has no leading `a` (e.g. plain "stake"), display === denom
         // — a second denom_units entry would duplicate the denom and fail
         // genesis validation, so collapse to a single unit in that case.
-        const denomUnits = display === denom
-          ? [{ denom, exponent: 0, aliases: [] }]
-          : [
-              { denom, exponent: 0, aliases: [] },
-              { denom: display, exponent: 18, aliases: [] },
-            ]
-        genesis.app_state.bank.denom_metadata = [{
-          description: 'The native token.',
-          denom_units: denomUnits,
-          base: denom,
-          display,
-          name: display.toUpperCase(),
-          symbol: display.toUpperCase(),
-          uri: '',
-          uri_hash: '',
-        }]
+        const denomUnits =
+          display === denom
+            ? [{ denom, exponent: 0, aliases: [] }]
+            : [
+                { denom, exponent: 0, aliases: [] },
+                { denom: display, exponent: 18, aliases: [] },
+              ]
+        genesis.app_state.bank.denom_metadata = [
+          {
+            description: 'The native token.',
+            denom_units: denomUnits,
+            base: denom,
+            display,
+            name: display.toUpperCase(),
+            symbol: display.toUpperCase(),
+            uri: '',
+            uri_hash: '',
+          },
+        ]
       }
 
       return userPatch ? userPatch(genesis) : genesis

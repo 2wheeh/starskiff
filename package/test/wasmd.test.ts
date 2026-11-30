@@ -21,11 +21,9 @@ describe('wasmd instance', () => {
     })
     const [account] = await wallet.getAccounts()
 
-    const client = await SigningCosmWasmClient.connectWithSigner(
-      rpcUrl,
-      wallet,
-      { gasPrice: GasPrice.fromString('0stake') },
-    )
+    const client = await SigningCosmWasmClient.connectWithSigner(rpcUrl, wallet, {
+      gasPrice: GasPrice.fromString('0stake'),
+    })
 
     // Upload
     const wasmPath = path.join(import.meta.dirname, 'testdata', 'hackatom.wasm')
@@ -45,12 +43,7 @@ describe('wasmd instance', () => {
     expect(contractAddress).toBeTruthy()
 
     // Execute
-    const result = await client.execute(
-      account.address,
-      contractAddress,
-      { release: {} },
-      'auto',
-    )
+    const result = await client.execute(account.address, contractAddress, { release: {} }, 'auto')
     expect(result.transactionHash).toBeTruthy()
 
     client.disconnect()

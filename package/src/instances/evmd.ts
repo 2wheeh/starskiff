@@ -41,10 +41,11 @@ export const EVMD_DEFAULT_PRECOMPILES: readonly string[] = [
 export const EVMD_DEFAULT_IMAGE =
   'ghcr.io/2wheeh/starskiff/evmd@sha256:41f4d25ccf44aee828f3a404391c96e807df66a1d5d269ce581d56f8cf9a921f'
 
-export type EvmdParameters = Omit<CosmosEvmChainParameters, 'image'> & OptionalInstanceSource & {
-  /** Chain-specific genesis patch, chained after evmd's defaults. */
-  patchGenesis?: (genesis: Genesis) => Genesis
-}
+export type EvmdParameters = Omit<CosmosEvmChainParameters, 'image'> &
+  OptionalInstanceSource & {
+    /** Chain-specific genesis patch, chained after evmd's defaults. */
+    patchGenesis?: (genesis: Genesis) => Genesis
+  }
 
 /**
  * Defines an evmd instance.
@@ -88,7 +89,7 @@ export const evmd = Instance.define((parameters?: EvmdParameters) => {
     prefix = 'cosmos',
     // 18-decimal denom needs large amounts: evmd power reduction is 1e18.
     validatorBalance = '100000000000000000000000', // 1e23
-    validatorStake = '10000000000000000000000',    // 1e22
+    validatorStake = '10000000000000000000000', // 1e22
     patchGenesis: userPatch,
     ...rest
   } = params
@@ -102,7 +103,14 @@ export const evmd = Instance.define((parameters?: EvmdParameters) => {
     'activeStaticPrecompiles' in params ? params.activeStaticPrecompiles : EVMD_DEFAULT_PRECOMPILES
 
   return cosmosEvmBase({
-    binary, name: 'evmd', chainId, denom, prefix, validatorBalance, validatorStake, ...rest,
+    binary,
+    name: 'evmd',
+    chainId,
+    denom,
+    prefix,
+    validatorBalance,
+    validatorStake,
+    ...rest,
     image,
     activeStaticPrecompiles,
     // evmd enables the app-side EVM mempool, which requires comet-bft's
@@ -122,22 +130,25 @@ export const evmd = Instance.define((parameters?: EvmdParameters) => {
         // If denom has no leading a/u (e.g. plain "stake"), display === denom
         // — a second denom_units entry would duplicate the denom and fail
         // genesis validation, so collapse to a single unit in that case.
-        const denomUnits = display === denom
-          ? [{ denom, exponent: 0, aliases: [] }]
-          : [
-              { denom, exponent: 0, aliases: [] },
-              { denom: display, exponent: 18, aliases: [] },
-            ]
-        genesis.app_state.bank.denom_metadata = [{
-          description: 'The native staking and EVM token.',
-          denom_units: denomUnits,
-          base: denom,
-          display,
-          name: display.toUpperCase(),
-          symbol: display.toUpperCase(),
-          uri: '',
-          uri_hash: '',
-        }]
+        const denomUnits =
+          display === denom
+            ? [{ denom, exponent: 0, aliases: [] }]
+            : [
+                { denom, exponent: 0, aliases: [] },
+                { denom: display, exponent: 18, aliases: [] },
+              ]
+        genesis.app_state.bank.denom_metadata = [
+          {
+            description: 'The native staking and EVM token.',
+            denom_units: denomUnits,
+            base: denom,
+            display,
+            name: display.toUpperCase(),
+            symbol: display.toUpperCase(),
+            uri: '',
+            uri_hash: '',
+          },
+        ]
       }
 
       // Keep evm_denom aligned with the native denom (a plain init leaves it

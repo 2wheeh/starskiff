@@ -163,7 +163,10 @@ export type CosmosBaseParameters = CosmosChainParameters & {
   /** Replace staking gentxs for chains with their own genesis validator registry. */
   setupValidators?: (context: {
     genesisPath: string
-    run: (args: string[], options?: { input?: string }) => Promise<{ stdout: string; stderr: string }>
+    run: (
+      args: string[],
+      options?: { input?: string },
+    ) => Promise<{ stdout: string; stderr: string }>
   }) => Promise<void>
   /** Hook to patch genesis after default denom patching. */
   patchGenesis?: (genesis: Genesis) => Genesis
@@ -310,9 +313,15 @@ export function cosmosBase(parameters: CosmosBaseParameters) {
     grpcPort,
     apiPort,
     relayerHints,
-    get rpcUrl() { return `http://${host}:${rpcPort}` },
-    get grpcUrl() { return `http://${host}:${grpcPort}` },
-    get apiUrl() { return `http://${host}:${apiPort}` },
+    get rpcUrl() {
+      return `http://${host}:${rpcPort}`
+    },
+    get grpcUrl() {
+      return `http://${host}:${grpcPort}`
+    },
+    get apiUrl() {
+      return `http://${host}:${apiPort}`
+    },
 
     async start(
       { port = rpcPort }: Instance.InstanceStartOptions,
@@ -326,7 +335,8 @@ export function cosmosBase(parameters: CosmosBaseParameters) {
           containerName,
           image,
           name,
-          runtime: typeof runtime === 'function' ? runtime(image ? CONTAINER_HOME : homeDir) : runtime,
+          runtime:
+            typeof runtime === 'function' ? runtime(image ? CONTAINER_HOME : homeDir) : runtime,
           signal,
         })
         setStartDiagnostics({ phase: 'runtime preparation' })
@@ -357,8 +367,12 @@ export function cosmosBase(parameters: CosmosBaseParameters) {
         // 3. Validator + accounts
         await run('validator setup', ['keys', 'add', 'validator', '--keyring-backend', 'test'])
         await run('validator setup', [
-          ...genesisCommand, 'add-genesis-account', 'validator',
-          `${validatorBalance}${denom}`, '--keyring-backend', 'test',
+          ...genesisCommand,
+          'add-genesis-account',
+          'validator',
+          `${validatorBalance}${denom}`,
+          '--keyring-backend',
+          'test',
         ])
 
         for (let i = 0; i < accounts.length; i++) {
@@ -371,15 +385,18 @@ export function cosmosBase(parameters: CosmosBaseParameters) {
           try {
             await run('account recovery', recoverArgs, { input: `${account.mnemonic}\n` })
           } catch (error) {
-            throw new Error(
-              `Failed to recover key "${keyName}".\n${commandErrorMessage(error)}`,
-              { cause: error },
-            )
+            throw new Error(`Failed to recover key "${keyName}".\n${commandErrorMessage(error)}`, {
+              cause: error,
+            })
           }
 
           await run('genesis accounts', [
-            ...genesisCommand, 'add-genesis-account', keyName,
-            sortCoins(account.coins), '--keyring-backend', 'test',
+            ...genesisCommand,
+            'add-genesis-account',
+            keyName,
+            sortCoins(account.coins),
+            '--keyring-backend',
+            'test',
           ])
         }
 
@@ -391,8 +408,14 @@ export function cosmosBase(parameters: CosmosBaseParameters) {
           })
         } else {
           await run('gentx', [
-            ...genesisCommand, 'gentx', 'validator', `${validatorStake}${denom}`,
-            '--chain-id', chainId, '--keyring-backend', 'test',
+            ...genesisCommand,
+            'gentx',
+            'validator',
+            `${validatorStake}${denom}`,
+            '--chain-id',
+            chainId,
+            '--keyring-backend',
+            'test',
           ])
 
           // Each extra validator needs a DISTINCT consensus key. A single `init`
@@ -403,8 +426,12 @@ export function cosmosBase(parameters: CosmosBaseParameters) {
             const valName = `validator-${i}`
             await run('validator setup', ['keys', 'add', valName, '--keyring-backend', 'test'])
             await run('genesis accounts', [
-              ...genesisCommand, 'add-genesis-account', valName,
-              `${validatorBalance}${denom}`, '--keyring-backend', 'test',
+              ...genesisCommand,
+              'add-genesis-account',
+              valName,
+              `${validatorBalance}${denom}`,
+              '--keyring-backend',
+              'test',
             ])
 
             const consHome = fs.mkdtempSync(path.join(os.tmpdir(), 'starskiff-cons-'))
@@ -415,20 +442,34 @@ export function cosmosBase(parameters: CosmosBaseParameters) {
               return runner!.run(consHome, args)
             }
             try {
-              await runInConsHome('validator consensus setup', ['init', valName, '--chain-id', chainId])
+              await runInConsHome('validator consensus setup', [
+                'init',
+                valName,
+                '--chain-id',
+                chainId,
+              ])
               // `comet show-validator` (SDK ≥ v0.50); older binaries only expose
               // the `tendermint` alias, so fall back to it.
               let pubkey: string
               try {
-                pubkey = (await runInConsHome('validator consensus setup', ['comet', 'show-validator'])).stdout
+                pubkey = (
+                  await runInConsHome('validator consensus setup', ['comet', 'show-validator'])
+                ).stdout
               } catch {
                 signal.throwIfAborted()
-                pubkey = (await runInConsHome('validator consensus setup', ['tendermint', 'show-validator'])).stdout
+                pubkey = (
+                  await runInConsHome('validator consensus setup', ['tendermint', 'show-validator'])
+                ).stdout
               }
               await run('gentx', [
-                ...genesisCommand, 'gentx', valName, `${extraStake}${denom}`,
-                '--pubkey', pubkey.trim(),
-                '--moniker', valName,
+                ...genesisCommand,
+                'gentx',
+                valName,
+                `${extraStake}${denom}`,
+                '--pubkey',
+                pubkey.trim(),
+                '--moniker',
+                valName,
                 // All gentx share this home's node key, so the default
                 // `gentx-<nodeID>.json` filename collides — write a distinct file.
                 // The path is resolved by the chain CLI, so it must be expressed
@@ -437,7 +478,10 @@ export function cosmosBase(parameters: CosmosBaseParameters) {
                 image
                   ? `${CONTAINER_HOME}/config/gentx/gentx-${valName}.json`
                   : path.join(homeDir!, 'config', 'gentx', `gentx-${valName}.json`),
-                '--chain-id', chainId, '--keyring-backend', 'test',
+                '--chain-id',
+                chainId,
+                '--keyring-backend',
+                'test',
               ])
             } finally {
               try {
@@ -459,37 +503,50 @@ export function cosmosBase(parameters: CosmosBaseParameters) {
 
         // 5. Patch configs for port bindings
         setStartDiagnostics({ phase: 'configuration patch' })
-        patchToml(path.join(homeDir, 'config', 'config.toml'), {
-          'rpc.laddr': `tcp://0.0.0.0:${port}`,
-          'p2p.laddr': `tcp://0.0.0.0:${p2pPort}`,
-          ...extraConfigToml,
-        }, binary, {
-          'rpc.pprof_laddr': `localhost:${pprofPort}`,
-          'rpc.pprof-laddr': `localhost:${pprofPort}`,
-          'consensus.timeout_commit': '1s',
-          'consensus.unsafe-commit-timeout-override': '1s',
-        })
+        patchToml(
+          path.join(homeDir, 'config', 'config.toml'),
+          {
+            'rpc.laddr': `tcp://0.0.0.0:${port}`,
+            'p2p.laddr': `tcp://0.0.0.0:${p2pPort}`,
+            ...extraConfigToml,
+          },
+          binary,
+          {
+            'rpc.pprof_laddr': `localhost:${pprofPort}`,
+            'rpc.pprof-laddr': `localhost:${pprofPort}`,
+            'consensus.timeout_commit': '1s',
+            'consensus.unsafe-commit-timeout-override': '1s',
+          },
+        )
 
-        patchToml(path.join(homeDir, 'config', 'app.toml'), {
-          'api.enable': 'true',
-          'api.address': `tcp://0.0.0.0:${apiPort}`,
-          'grpc.address': `0.0.0.0:${grpcPort}`,
-          ...(minimumGasPrices === undefined ? {} : { 'minimum-gas-prices': minimumGasPrices }),
-          ...extraAppToml,
-        }, binary, {
-          // Some chains (e.g. XPLA) omit this SDK setting.
-          'minimum-gas-prices': `0${denom}`,
-          // Newer SDKs serve gRPC-Web on api.address; older ones have a separate listener.
-          'grpc-web.address': `0.0.0.0:${grpcWebPort}`,
-        })
+        patchToml(
+          path.join(homeDir, 'config', 'app.toml'),
+          {
+            'api.enable': 'true',
+            'api.address': `tcp://0.0.0.0:${apiPort}`,
+            'grpc.address': `0.0.0.0:${grpcPort}`,
+            ...(minimumGasPrices === undefined ? {} : { 'minimum-gas-prices': minimumGasPrices }),
+            ...extraAppToml,
+          },
+          binary,
+          {
+            // Some chains (e.g. XPLA) omit this SDK setting.
+            'minimum-gas-prices': `0${denom}`,
+            // Newer SDKs serve gRPC-Web on api.address; older ones have a separate listener.
+            'grpc-web.address': `0.0.0.0:${grpcWebPort}`,
+          },
+        )
 
         // 6. Start and wait for first block.
         // The container runs attached, so `docker run` forwards the node's
         // stdout/stderr to the child process — message buffering, events and
         // exit detection below are identical for both runtimes.
-        const startCliArgs = ['start', ...(typeof extraStartArgs === 'function'
-          ? extraStartArgs(image ? CONTAINER_HOME : homeDir)
-          : extraStartArgs ?? [])]
+        const startCliArgs = [
+          'start',
+          ...(typeof extraStartArgs === 'function'
+            ? extraStartArgs(image ? CONTAINER_HOME : homeDir)
+            : (extraStartArgs ?? [])),
+        ]
         setStartDiagnostics({
           phase: 'readiness check',
           command: commandDisplay(binary, startCliArgs),
@@ -523,11 +580,9 @@ export function cosmosBase(parameters: CosmosBaseParameters) {
                 const res = await fetch(`${rpcUrl}/status`, { signal })
                 if (res.ok) {
                   type Status = { sync_info?: { latest_block_height?: string } }
-                  const data = await res.json() as Status & { result?: Status }
+                  const data = (await res.json()) as Status & { result?: Status }
                   // Sei returns status without a JSON-RPC envelope.
-                  const height = Number(
-                    (data.result ?? data).sync_info?.latest_block_height ?? 0,
-                  )
+                  const height = Number((data.result ?? data).sync_info?.latest_block_height ?? 0)
                   if (height > 0 && (extraReadinessCheck ? await extraReadinessCheck() : true)) {
                     finish()
                     resolve()
@@ -574,14 +629,17 @@ export function cosmosBase(parameters: CosmosBaseParameters) {
  * `extraValidators >= 1` — a fixed fraction (e.g. the old 1/10) only stays
  * safe up to 4 extra validators.
  */
-export function computeExtraValidatorStake(validatorStake: string, extraValidators: number): bigint {
+export function computeExtraValidatorStake(
+  validatorStake: string,
+  extraValidators: number,
+): bigint {
   if (extraValidators <= 0) return 0n
 
   const stake = BigInt(validatorStake) / (4n * BigInt(extraValidators))
   if (stake < 1n) {
     throw new Error(
       `extraValidators=${extraValidators} is too large for validatorStake=${validatorStake}: ` +
-      `computed per-validator stake rounds to 0. Increase validatorStake or reduce extraValidators.`,
+        `computed per-validator stake rounds to 0. Increase validatorStake or reduce extraValidators.`,
     )
   }
   return stake
@@ -744,29 +802,22 @@ export function cosmosEvmBase(parameters: CosmosEvmBaseParameters) {
     ...rest
   } = parameters
 
-  if (
-    evmChainId !== undefined &&
-    (!Number.isSafeInteger(evmChainId) || evmChainId <= 0)
-  ) {
+  if (evmChainId !== undefined && (!Number.isSafeInteger(evmChainId) || evmChainId <= 0)) {
     throw new Error('evmChainId must be a positive safe integer.')
   }
   if (
     evmChainId !== undefined &&
-    extraStartArgs.some((argument) =>
-      argument === EVM_CHAIN_ID_FLAG || argument.startsWith(`${EVM_CHAIN_ID_FLAG}=`),
+    extraStartArgs.some(
+      (argument) => argument === EVM_CHAIN_ID_FLAG || argument.startsWith(`${EVM_CHAIN_ID_FLAG}=`),
     )
   ) {
-    throw new Error(
-      `evmChainId cannot be combined with ${EVM_CHAIN_ID_FLAG} in extraStartArgs.`,
-    )
+    throw new Error(`evmChainId cannot be combined with ${EVM_CHAIN_ID_FLAG} in extraStartArgs.`)
   }
 
   const base = cosmosBase({
     ...rest,
     extraStartArgs: [
-      ...(evmChainId === undefined
-        ? []
-        : [EVM_CHAIN_ID_FLAG, String(evmChainId)]),
+      ...(evmChainId === undefined ? [] : [EVM_CHAIN_ID_FLAG, String(evmChainId)]),
       ...extraStartArgs,
     ],
     // Docker runtime: the JSON-RPC listener needs its port published too.
@@ -792,7 +843,8 @@ export function cosmosEvmBase(parameters: CosmosEvmBaseParameters) {
           | { params: { active_static_precompiles?: readonly string[] } }
           | undefined
         if (evm?.params) {
-          evm.params.active_static_precompiles = normalizeActiveStaticPrecompiles(activeStaticPrecompiles)
+          evm.params.active_static_precompiles =
+            normalizeActiveStaticPrecompiles(activeStaticPrecompiles)
         }
       }
       return userPatch ? userPatch(genesis) : genesis
@@ -807,7 +859,7 @@ export function cosmosEvmBase(parameters: CosmosEvmBaseParameters) {
           body: JSON.stringify({ jsonrpc: '2.0', method: 'eth_blockNumber', params: [], id: 1 }),
         })
         if (!res.ok) return false
-        const data = await res.json() as { result?: string }
+        const data = (await res.json()) as { result?: string }
         return typeof data.result === 'string'
       } catch {
         return false
@@ -817,6 +869,8 @@ export function cosmosEvmBase(parameters: CosmosEvmBaseParameters) {
   return {
     ...base,
     evmPort,
-    get evmUrl() { return `http://localhost:${evmPort}` },
+    get evmUrl() {
+      return `http://localhost:${evmPort}`
+    },
   }
 }

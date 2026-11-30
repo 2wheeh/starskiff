@@ -16,13 +16,7 @@ export { dydxprotocold } from './instances/dydxprotocold.js'
 export { seid } from './instances/seid.js'
 export { thornode } from './instances/thornode.js'
 
-export type InstanceStatus =
-  | 'idle'
-  | 'starting'
-  | 'started'
-  | 'stopping'
-  | 'stopped'
-  | 'restarting'
+export type InstanceStatus = 'idle' | 'starting' | 'started' | 'stopping' | 'stopped' | 'restarting'
 
 /** A managed instance with lifecycle control and event emitting. */
 export type Instance = {
@@ -98,10 +92,7 @@ export type InstanceDefinition = {
 }
 
 /** Callable returned by {@link define}. */
-export type InstanceFactory<
-  P,
-  R extends InstanceDefinition = InstanceDefinition,
-> = (
+export type InstanceFactory<P, R extends InstanceDefinition = InstanceDefinition> = (
   ...args: undefined extends P
     ? [parameters?: P, options?: InstanceOptions]
     : [parameters: P, options?: InstanceOptions]
@@ -124,9 +115,7 @@ function startError(
   timedOut: boolean,
 ): Error {
   const phase = diagnostics ? ` during ${diagnostics.phase}` : ''
-  const lines = [
-    `Instance "${name}" failed to start${timedOut ? ' in time' : ''}${phase}.`,
-  ]
+  const lines = [`Instance "${name}" failed to start${timedOut ? ' in time' : ''}${phase}.`]
   if (diagnostics?.command) lines.push(`command: ${diagnostics.command}`)
 
   const detail = outputTail(cause instanceof Error ? cause.message : String(cause))
@@ -223,22 +212,32 @@ export function define<P = undefined, R extends InstanceDefinition = InstanceDef
     }
 
     const self: Instance = {
-      get host() { return host },
+      get host() {
+        return host
+      },
       name,
-      get port() { return port },
+      get port() {
+        return port
+      },
       get status() {
         if (restarting) return 'restarting'
         return status
       },
       messages: {
-        clear() { messages = [] },
-        get() { return [...messages] },
+        clear() {
+          messages = []
+        },
+        get() {
+          return [...messages]
+        },
       },
 
       async start(): Promise<void> {
         if (status === 'starting' && startOperation) return startOperation
         if (status !== 'idle' && status !== 'stopped')
-          throw new Error(`Instance "${name}" is not in an idle or stopped state. Status: ${status}`)
+          throw new Error(
+            `Instance "${name}" is not in an idle or stopped state. Status: ${status}`,
+          )
 
         status = 'starting'
         diagnosticOutput = ''
@@ -252,28 +251,32 @@ export function define<P = undefined, R extends InstanceDefinition = InstanceDef
           const startTimeout = new Promise<never>((_, reject) => {
             startTimer = setTimeout(() => {
               timedOut = true
-              const timeoutCause = new Error(`Instance "${name}" exceeded its ${timeout}ms start timeout.`)
+              const timeoutCause = new Error(
+                `Instance "${name}" exceeded its ${timeout}ms start timeout.`,
+              )
               const error = startError(name, timeoutCause, startDiagnostics, diagnosticOutput, true)
               controller.abort(error)
               reject(error)
             }, timeout)
           })
 
-          const rawStart = Promise.resolve().then(() => start(
-            { port },
-            {
-              emitter,
-              signal: controller.signal,
-              setStartDiagnostics(diagnostics) {
-                startDiagnostics = { ...diagnostics }
+          const rawStart = Promise.resolve().then(() =>
+            start(
+              { port },
+              {
+                emitter,
+                signal: controller.signal,
+                setStartDiagnostics(diagnostics) {
+                  startDiagnostics = { ...diagnostics }
+                },
+                setEndpoint(endpoint) {
+                  if (endpoint.host !== undefined) host = endpoint.host
+                  if (endpoint.port !== undefined) port = endpoint.port
+                },
+                status: self.status,
               },
-              setEndpoint(endpoint) {
-                if (endpoint.host !== undefined) host = endpoint.host
-                if (endpoint.port !== undefined) port = endpoint.port
-              },
-              status: self.status,
-            },
-          ))
+            ),
+          )
 
           try {
             await Promise.race([rawStart, startTimeout])
@@ -377,7 +380,8 @@ export function define<P = undefined, R extends InstanceDefinition = InstanceDef
         if (restarting && restartOperation) return restartOperation
 
         restarting = true
-        restartOperation = self.stop()
+        restartOperation = self
+          .stop()
           .then(() => self.start())
           .then(() => {})
           .finally(() => {

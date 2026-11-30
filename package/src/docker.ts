@@ -34,7 +34,7 @@ export function resolveInstanceImage(
   if (hasImage && hasBinary) {
     throw new Error(
       `${name}: pass either "image" (container runtime) or "binary" (local binary on PATH), not both — ` +
-      'they select mutually exclusive runtimes.',
+        'they select mutually exclusive runtimes.',
     )
   }
   if (hasImage) {
@@ -54,7 +54,7 @@ export function resolveInstanceImage(
   if (defaultImage === undefined) {
     throw new Error(
       `${name} has no default image, so the node source must be injected: pass ` +
-      '"image" (a container image ref) or "binary" (a local executable on PATH).',
+        '"image" (a container image ref) or "binary" (a local executable on PATH).',
     )
   }
   return defaultImage
@@ -95,21 +95,27 @@ function mountArgs({ homeDir, runtime }: DockerOptions): string[] {
   // by --user. Pointing TMPDIR at the mounted home keeps temp files somewhere
   // guaranteed-writable, and they're deleted with the home dir on stop().
   return [
-    '-v', `${homeDir}:${CONTAINER_HOME}`,
+    '-v',
+    `${homeDir}:${CONTAINER_HOME}`,
     ...(runtime?.mounts ?? []).flatMap(({ source, target, readOnly }) => [
-      '-v', `${source}:${target}${readOnly ? ':ro' : ''}`,
+      '-v',
+      `${source}:${target}${readOnly ? ':ro' : ''}`,
     ]),
-    '-e', `HOME=${CONTAINER_HOME}`,
-    '-e', `TMPDIR=${CONTAINER_HOME}`,
+    '-e',
+    `HOME=${CONTAINER_HOME}`,
+    '-e',
+    `TMPDIR=${CONTAINER_HOME}`,
     // Docker cannot remove an ENV baked into an image, but overriding it with
     // an empty value has the same os.Getenv semantics for chain binaries. Put
     // these first so an explicit environment value wins on overlap, matching
     // the local-process adapter.
     ...(runtime?.unsetEnvironment ?? []).flatMap((name) => ['-e', `${name}=`]),
     ...Object.entries(runtime?.environment ?? {}).flatMap(([name, value]) => [
-      '-e', `${name}=${value}`,
+      '-e',
+      `${name}=${value}`,
     ]),
-    '-w', CONTAINER_HOME,
+    '-w',
+    CONTAINER_HOME,
   ]
 }
 
@@ -126,7 +132,8 @@ export function runArgs(
   opts?: { interactive?: boolean },
 ): string[] {
   return [
-    'run', '--rm',
+    'run',
+    '--rm',
     ...(opts?.interactive ? ['-i'] : []),
     ...userArgs(),
     ...mountArgs(options),
@@ -134,9 +141,12 @@ export function runArgs(
     // image's own ENTRYPOINT. Some images wrap the binary in `/bin/sh -ec`
     // (e.g. peersyst/exrp), which would swallow every argument after the first;
     // exec-form or empty entrypoints are unaffected by the override.
-    '--entrypoint', binary,
+    '--entrypoint',
+    binary,
     options.image,
-    ...args, '--home', CONTAINER_HOME,
+    ...args,
+    '--home',
+    CONTAINER_HOME,
   ]
 }
 
@@ -165,15 +175,20 @@ export function startArgs(
   opts: { name: string; ports: number[] },
 ): string[] {
   return [
-    'run', '--rm',
-    '--name', opts.name,
+    'run',
+    '--rm',
+    '--name',
+    opts.name,
     ...userArgs(),
     ...mountArgs(options),
     ...opts.ports.flatMap((port) => ['-p', `127.0.0.1:${port}:${port}`]),
     // See runArgs: pin the executable regardless of the image's ENTRYPOINT.
-    '--entrypoint', binary,
+    '--entrypoint',
+    binary,
     options.image,
-    ...args, '--home', CONTAINER_HOME,
+    ...args,
+    '--home',
+    CONTAINER_HOME,
   ]
 }
 
@@ -190,7 +205,7 @@ export async function assertDockerAvailable(image: string, signal?: AbortSignal)
     signal?.throwIfAborted()
     throw new Error(
       `Docker is required to run the "${image}" instance but the daemon isn't reachable. ` +
-      `Start Docker, or pass a "binary" parameter to run a local binary from PATH instead.`,
+        `Start Docker, or pass a "binary" parameter to run a local binary from PATH instead.`,
     )
   }
 }
@@ -230,9 +245,9 @@ export async function ensureImage(
   const stderrTail = pulled.stderr.trim().split('\n').slice(-5).join('\n')
   throw new Error(
     `"${image}" is not present locally and the registry pull failed. ` +
-    'If this is a locally-built image (e.g. a private node image), build or ' +
-    '`docker load` it on this machine first; otherwise check the image ' +
-    `reference and registry access.\n${stderrTail}`,
+      'If this is a locally-built image (e.g. a private node image), build or ' +
+      '`docker load` it on this machine first; otherwise check the image ' +
+      `reference and registry access.\n${stderrTail}`,
   )
 }
 

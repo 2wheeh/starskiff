@@ -62,7 +62,9 @@ describe('injection-required instances', () => {
     expect(() => Instance.cronosd()).toThrow(/cronosd has no default image/)
     // @ts-expect-error A source is required.
     expect(() => Instance.dydxprotocold({})).toThrow(/dydxprotocold has no default image/)
-    expect(() => Instance.cronosd({ image: 'cronos:local', binary: 'cronosd' } as never)).toThrow(/not both/)
+    expect(() => Instance.cronosd({ image: 'cronos:local', binary: 'cronosd' } as never)).toThrow(
+      /not both/,
+    )
     expect(() => Instance.dydxprotocold({ binary: '' })).toThrow(/non-empty/)
   })
 
@@ -90,12 +92,19 @@ describe('injection-required instances', () => {
 
   it('marood requires a Privacy V4 input as well as a source', () => {
     // @ts-expect-error Runtime validation remains for JavaScript callers.
-    expect(() => Instance.marood({ image: 'my/marood:private' })).toThrow(/privacyGenesis.*absolute host path/)
+    expect(() => Instance.marood({ image: 'my/marood:private' })).toThrow(
+      /privacyGenesis.*absolute host path/,
+    )
   })
 
   it('marood constructs with an injected source', () => {
-    expect(Instance.marood({ binary: 'marood', privacyGenesis: marooFixtures.testnetGenesis }).name).toBe('marood')
-    expect(Instance.marood({ image: 'my/marood:private', privacyGenesis: marooFixtures.testnetGenesis }).name).toBe('marood')
+    expect(
+      Instance.marood({ binary: 'marood', privacyGenesis: marooFixtures.testnetGenesis }).name,
+    ).toBe('marood')
+    expect(
+      Instance.marood({ image: 'my/marood:private', privacyGenesis: marooFixtures.testnetGenesis })
+        .name,
+    ).toBe('marood')
   })
 })
 
@@ -115,7 +124,14 @@ describe('xrplevm chain identity', () => {
     expect(instance.evmChainId).toBe(1440001)
   })
 
-  it.each([null as unknown as number, 0, -1, 1.5, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1])('rejects invalid evmChainId=%s', (evmChainId) => {
+  it.each([
+    null as unknown as number,
+    0,
+    -1,
+    1.5,
+    Number.POSITIVE_INFINITY,
+    Number.MAX_SAFE_INTEGER + 1,
+  ])('rejects invalid evmChainId=%s', (evmChainId) => {
     expect(() => Instance.xrplevm({ evmChainId })).toThrow(
       'evmChainId must be a positive safe integer',
     )
@@ -126,11 +142,13 @@ describe('cosmosEvmBase chain identity', () => {
   it.each([0, -1, 1.5, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1])(
     'rejects invalid evmChainId=%s at the shared interface',
     (evmChainId) => {
-      expect(() => cosmosEvmBase({
-        binary: 'custom-evmd',
-        name: 'custom-evmd',
-        evmChainId,
-      })).toThrow('evmChainId must be a positive safe integer')
+      expect(() =>
+        cosmosEvmBase({
+          binary: 'custom-evmd',
+          name: 'custom-evmd',
+          evmChainId,
+        }),
+      ).toThrow('evmChainId must be a positive safe integer')
     },
   )
 
@@ -140,24 +158,28 @@ describe('cosmosEvmBase chain identity', () => {
     )
   })
 
-  it.each([
-    ['--evm.evm-chain-id', '2'],
-    ['--evm.evm-chain-id=2'],
-  ])('rejects a duplicate raw EVM chain ID flag: %j', (...extraStartArgs) => {
-    expect(() => cosmosEvmBase({
-      binary: 'custom-evmd',
-      name: 'custom-evmd',
-      evmChainId: 1,
-      extraStartArgs,
-    })).toThrow('evmChainId cannot be combined with --evm.evm-chain-id')
-  })
+  it.each([['--evm.evm-chain-id', '2'], ['--evm.evm-chain-id=2']])(
+    'rejects a duplicate raw EVM chain ID flag: %j',
+    (...extraStartArgs) => {
+      expect(() =>
+        cosmosEvmBase({
+          binary: 'custom-evmd',
+          name: 'custom-evmd',
+          evmChainId: 1,
+          extraStartArgs,
+        }),
+      ).toThrow('evmChainId cannot be combined with --evm.evm-chain-id')
+    },
+  )
 
   it('preserves raw flag compatibility when evmChainId is omitted', () => {
-    expect(() => cosmosEvmBase({
-      binary: 'custom-evmd',
-      name: 'custom-evmd',
-      extraStartArgs: ['--evm.evm-chain-id=2'],
-    })).not.toThrow()
+    expect(() =>
+      cosmosEvmBase({
+        binary: 'custom-evmd',
+        name: 'custom-evmd',
+        extraStartArgs: ['--evm.evm-chain-id=2'],
+      }),
+    ).not.toThrow()
   })
 })
 
@@ -192,27 +214,20 @@ describe('marood Privacy ZK artifacts', () => {
       environment: { OVERLAPPING_VALUE: 'explicit' },
       unsetEnvironment: ['OVERLAPPING_VALUE'],
     }
-    const environment = applyRuntimeEnvironment(
-      { OVERLAPPING_VALUE: 'parent' },
-      runtime,
-    )
+    const environment = applyRuntimeEnvironment({ OVERLAPPING_VALUE: 'parent' }, runtime)
     expect(environment.OVERLAPPING_VALUE).toBe('explicit')
 
-    const args = runArgs(
-      { image: 'maroo:local', homeDir: '/tmp/chain', runtime },
-      'marood',
-      ['init', 'validator'],
-    )
+    const args = runArgs({ image: 'maroo:local', homeDir: '/tmp/chain', runtime }, 'marood', [
+      'init',
+      'validator',
+    ])
     expect(args.lastIndexOf('OVERLAPPING_VALUE=explicit')).toBeGreaterThan(
       args.lastIndexOf('OVERLAPPING_VALUE='),
     )
   })
 
   it('maps audit-field artifacts for every Docker invocation', () => {
-    const runtime = resolveMaroodPrivacyZkRuntime(
-      { directory: artifactDirectory },
-      true,
-    )
+    const runtime = resolveMaroodPrivacyZkRuntime({ directory: artifactDirectory }, true)
 
     expect(runtime).toEqual({
       environment: {
@@ -221,11 +236,13 @@ describe('marood Privacy ZK artifacts', () => {
         CLAIRVEIL_PRIVACY_ZK_RUNTIME_ENVIRONMENT: 'development',
       },
       unsetEnvironment: ['MAROO_PRIVACY_GENESIS'],
-      mounts: [{
-        source: artifactDirectory,
-        target: '/starskiff/privacy-zk-artifacts',
-        readOnly: true,
-      }],
+      mounts: [
+        {
+          source: artifactDirectory,
+          target: '/starskiff/privacy-zk-artifacts',
+          readOnly: true,
+        },
+      ],
     })
 
     const options = { image: 'maroo:local', homeDir: '/tmp/chain', runtime }
@@ -243,9 +260,13 @@ describe('marood Privacy ZK artifacts', () => {
 
   it('maps the same bundle to a local binary without a container mount', () => {
     const runtime = resolveMaroodPrivacyZkRuntime({ directory: artifactDirectory }, false)
-    const environment = applyRuntimeEnvironment({
-      KEEP_ME: 'yes', MAROO_PRIVACY_GENESIS: '/unrelated/privacy.json',
-    }, runtime)
+    const environment = applyRuntimeEnvironment(
+      {
+        KEEP_ME: 'yes',
+        MAROO_PRIVACY_GENESIS: '/unrelated/privacy.json',
+      },
+      runtime,
+    )
     expect(environment.KEEP_ME).toBe('yes')
     expect(environment.MAROO_PRIVACY_GENESIS).toBeUndefined()
     expect(environment.CLAIRVEIL_PRIVACY_ZK_ARTIFACT_DIR).toBe(artifactDirectory)
@@ -255,29 +276,38 @@ describe('marood Privacy ZK artifacts', () => {
 
   it('ignores inherited genesis files when artifacts are embedded in the image', () => {
     const runtime = resolveMaroodPrivacyZkRuntime(undefined, true)
-    const args = runArgs({ image: 'maroo:v0.11.0', homeDir: '/tmp/chain', runtime }, 'marood', ['init', 'validator'])
+    const args = runArgs({ image: 'maroo:v0.11.0', homeDir: '/tmp/chain', runtime }, 'marood', [
+      'init',
+      'validator',
+    ])
     expect(args).toContain('MAROO_PRIVACY_GENESIS=')
     expect(runtime.environment).toBeUndefined()
     expect(runtime.mounts).toBeUndefined()
   })
 
   it('validates only that the host input is an absolute existing directory', () => {
-    expect(() => Instance.marood({
-      image: 'maroo:local',
-      privacyGenesis: marooFixtures.testnetGenesis,
-      privacyZkArtifacts: { directory: 'relative/artifacts' },
-    })).toThrow(/absolute host path/)
+    expect(() =>
+      Instance.marood({
+        image: 'maroo:local',
+        privacyGenesis: marooFixtures.testnetGenesis,
+        privacyZkArtifacts: { directory: 'relative/artifacts' },
+      }),
+    ).toThrow(/absolute host path/)
 
-    expect(() => Instance.marood({
-      binary: 'marood',
-      privacyGenesis: marooFixtures.testnetGenesis,
-      privacyZkArtifacts: { directory: path.join(artifactDirectory, 'missing') },
-    })).toThrow(/not an existing directory/)
+    expect(() =>
+      Instance.marood({
+        binary: 'marood',
+        privacyGenesis: marooFixtures.testnetGenesis,
+        privacyZkArtifacts: { directory: path.join(artifactDirectory, 'missing') },
+      }),
+    ).toThrow(/not an existing directory/)
 
-    expect(() => Instance.marood({
-      image: 'maroo:local',
-      privacyGenesis: marooFixtures.testnetGenesis,
-      privacyZkArtifacts: { directory: artifactDirectory },
-    })).not.toThrow()
+    expect(() =>
+      Instance.marood({
+        image: 'maroo:local',
+        privacyGenesis: marooFixtures.testnetGenesis,
+        privacyZkArtifacts: { directory: artifactDirectory },
+      }),
+    ).not.toThrow()
   })
 })
