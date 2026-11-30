@@ -1,6 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { Instance, cosmosBase, cosmosEvmBase } from '../dist/index.js'
-import type { Genesis, CosmosAccount, CosmosChainParameters, CosmosBaseParameters, CosmosEvmChainParameters, CosmosEvmBaseParameters, CosmosEvmInstance, EventTypes } from '../dist/index.js'
+import { describe, it, expect } from 'vite-plus/test'
+import { Instance, cosmosBase, cosmosEvmBase } from 'starskiff'
 
 describe('smoke test (built output)', () => {
   describe('exports', () => {

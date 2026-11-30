@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterAll, describe, it, expect } from 'vitest'
+import { afterAll, describe, it, expect } from 'vite-plus/test'
 import { marooFixtures } from './fixtures/maroo/index.js'
 import { resolveInstanceImage, runArgs, startArgs } from '../src/docker.js'
 import { resolveMaroodPrivacyZkRuntime } from '../src/instances/marood.js'

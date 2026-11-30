@@ -1,5 +1,5 @@
 import net from 'node:net';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import { findFreePorts } from '../src/index.js';
 
 describe('findFreePorts', () => {

@@ -11,3 +11,19 @@ pnpm add -D starskiff
 ```
 
 See the [package README](./package/README.md) for full usage.
+
+## Development
+
+Install the [Vite+ CLI](https://viteplus.dev/guide/), then run from the workspace root.
+
+```sh
+vp install
+vp check
+vp run build
+vp run test:unit
+vp run docs:dev
+```
+
+The unit suite includes a smoke test against the built package. The documentation tasks build the package before compiling Twoslash examples.
+
+After a docs build, `vp run docs:preview` serves the Vocs production output, including Markdown responses.

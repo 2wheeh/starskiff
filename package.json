@@ -3,26 +3,26 @@
   "type": "module",
   "packageManager": "pnpm@10.30.3",
   "engines": {
-    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
+    "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
   },
   "repository": {
     "type": "git",
     "url": "https://github.com/2wheeh/starskiff"
   },
   "scripts": {
-    "build": "pnpm --filter starskiff build",
-    "check": "pnpm --filter starskiff check",
-    "test": "pnpm --filter starskiff test",
-    "test:unit": "pnpm --filter starskiff test:unit",
-    "test:integration": "pnpm --filter starskiff test:integration",
-    "test:package": "pnpm --filter starskiff test:package",
-    "docs:dev": "pnpm --filter docs dev",
-    "docs:build": "pnpm build && pnpm --filter docs build",
-    "docs:preview": "pnpm --filter docs preview",
-    "release": "pnpm build && changeset publish"
+    "build": "vp run starskiff#build",
+    "test": "vp run starskiff#test",
+    "test:unit": "vp run starskiff#test:unit",
+    "test:integration": "vp run starskiff#test:integration",
+    "test:package": "vp run starskiff#test:package",
+    "docs:dev": "vp run build && vp run docs#dev",
+    "docs:build": "vp run build && vp run docs#build",
+    "docs:preview": "vp run docs#preview",
+    "release": "vp run build && vp exec changeset publish"
   },
   "devDependencies": {
     "@changesets/changelog-github": "^1.0.1",
-    "@changesets/cli": "^3.0.3"
+    "@changesets/cli": "^3.0.3",
+    "vite-plus": "catalog:"
   }
 }

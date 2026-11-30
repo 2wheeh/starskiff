@@ -1,4 +1,4 @@
-import { describe, it, expect, inject } from 'vitest'
+import { describe, it, expect, inject } from 'vite-plus/test'
 
 const rpcUrl = inject('evmdRpcUrl')
 const evmRpcUrl = inject('evmdEvmRpcUrl')

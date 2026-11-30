@@ -2,7 +2,7 @@ import { keccak_256 } from '@noble/hashes/sha3.js'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
 
 const ansiColorRegex =
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: _
+  // oxlint-disable-next-line no-control-regex -- ANSI escape sequences start with control characters.
   /[\u001b\u009b][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]/g
 
 /** Strips ANSI color codes from a string. */

@@ -1,6 +1,6 @@
 # starskiff
 
-HTTP testing instances for Cosmos. Real Cosmos SDK nodes as ephemeral child processes — from a container image or a binary. pnpm workspace: `package/` (the `starskiff` npm package) + `docs/` (vocs site).
+HTTP testing instances for Cosmos. Real Cosmos SDK nodes as ephemeral child processes — from a container image or a binary. Vite+ workspace: `package/` (the `starskiff` npm package) + `docs/` (Vocs site).
 
 ## Architecture
 
@@ -39,9 +39,10 @@ Follow an existing thin wrapper (`package/src/instances/`): resolve the image (p
 
 ## Commands
 
-- `pnpm test` / `pnpm test:unit` / `pnpm test:integration` — vitest (integration needs binaries/images; skipped otherwise)
-- `pnpm check` — tsc -b (app + tests); `pnpm build` — app only
-- `pnpm docs:build` — vocs build (also a CI job)
+- `vp install` installs the workspace from the pnpm lockfile.
+- `vp check` runs formatting, lint, and type checks. `vp run build` builds and validates the npm package.
+- `vp run test:unit` runs without chain runtimes. `vp run test:integration` uses Docker images and Hermes when available.
+- `vp run docs:dev` and `vp run docs:build` build the package first so Twoslash can resolve its declarations.
 
 ## Config
 

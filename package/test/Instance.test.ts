@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vite-plus/test';
 import mitt from 'mitt';
 import * as Instance from '../src/Instance.js';
 import { createProcess, type EventTypes } from '../src/process.js';

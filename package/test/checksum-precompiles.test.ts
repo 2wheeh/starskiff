@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import { toChecksumAddress } from '../src/utils.js';
 import { normalizeActiveStaticPrecompiles } from '../src/cosmos.js';
 import { MAROO_DEFAULT_PRECOMPILES } from '../src/index.js';

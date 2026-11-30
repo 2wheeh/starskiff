@@ -1,6 +1,18 @@
-import { defineConfig } from 'vitest/config';
+import { defineConfig } from 'vite-plus';
 
 export default defineConfig({
+  pack: {
+    entry: ['src/**/*.ts'],
+    root: 'src',
+    format: 'esm',
+    target: 'es2024',
+    fixedExtension: false,
+    unbundle: true,
+    sourcemap: true,
+    dts: { sourcemap: true },
+    publint: { level: 'warning', strict: true },
+    attw: { profile: 'esm-only', level: 'error' },
+  },
   test: {
     testTimeout: 30_000,
     projects: [

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
 import { createPublicClient, http } from 'viem';
 import { Instance, findFreePorts, XRPLEVM_DEFAULT_IMAGE, XRPLEVM_DEFAULT_PRECOMPILES } from '../src/index.js';
 

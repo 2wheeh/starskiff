@@ -14,7 +14,7 @@ import {
   type MaroodPrivacyZkArtifacts,
   type OptionalInstanceSource,
 } from '../src/index.js'
-import { expectTypeOf } from 'vitest'
+import { expectTypeOf } from 'vite-plus/test'
 import { marooFixtures } from './fixtures/maroo/index.js'
 
 // CosmosInstance extra fields should be inferred
@@ -83,9 +83,9 @@ Instance.mantra({ image: 'registry/mantra:v1' })
 Instance.evmd({ binary: 'evmd' })
 
 // @ts-expect-error A source is required when there is no built-in default.
-const missingRequiredSource: InstanceSource = {}
+const _missingRequiredSource: InstanceSource = {}
 // @ts-expect-error An image and binary cannot select two runtimes at once.
-const conflictingSource: InstanceSource = { image: 'registry/chain:v1', binary: 'chaind' }
+const _conflictingSource: InstanceSource = { image: 'registry/chain:v1', binary: 'chaind' }
 // @ts-expect-error Default-image wrappers still reject conflicting overrides.
 Instance.simd({ image: 'registry/simd:v1', binary: 'simd' })
 // @ts-expect-error Every shipped default-image wrapper uses the same exclusive source contract.
