@@ -19,29 +19,28 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: pnpm/action-setup@v5
-
-      - uses: actions/setup-node@v6
+      - uses: voidzero-dev/setup-vp@v1.22.0
         with:
           node-version: ${{ matrix.node }}
-          cache: pnpm
+          cache: true
+          run-install: false
 
-      - run: pnpm install --frozen-lockfile
+      - run: vp install --frozen-lockfile
 
       - name: Published-image allowlist guard (maroo hard rule)
-        run: node scripts/check-image-allowlist.mjs
+        run: vp exec node scripts/check-image-allowlist.mjs
 
-      - name: Build & Type check
-        run: pnpm check
+      - name: Format, lint & type check
+        run: vp check
 
-      - name: Packed-package acceptance
-        run: pnpm test:package
+      - name: Build & validate the npm package
+        run: vp run build
 
       - name: Smoke ESM export
-        run: node --input-type=module --eval "await import('./package/dist/index.js')"
+        run: vp exec node --input-type=module --eval "await import('./package/dist/index.js')"
 
       - name: Unit & Smoke tests
-        run: pnpm test:unit
+        run: vp run test:unit
 
   docs:
     name: Docs Build
@@ -49,15 +48,14 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: pnpm/action-setup@v5
-
-      - uses: actions/setup-node@v6
+      - uses: voidzero-dev/setup-vp@v1.22.0
         with:
-          node-version: 24
-          cache: pnpm
+          node-version: '24'
+          cache: true
+          run-install: false
 
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm docs:build
+      - run: vp install --frozen-lockfile
+      - run: vp run docs:build
 
   integration:
     name: Integration Tests
@@ -66,14 +64,13 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: pnpm/action-setup@v5
-
-      - uses: actions/setup-node@v6
+      - uses: voidzero-dev/setup-vp@v1.22.0
         with:
-          node-version: 24
-          cache: pnpm
+          node-version: '24'
+          cache: true
+          run-install: false
 
-      - run: pnpm install --frozen-lockfile
+      - run: vp install --frozen-lockfile
 
       # Fetch tools and chains without usable public images from upstream.
       # config/images.json owns only images we publish.
@@ -112,7 +109,7 @@ jobs:
           done
 
       - name: Integration tests
-        run: pnpm test:integration
+        run: vp run test:integration
 
       # Feature project tests whose deps exist on CI: the *-docker suites pull
       # public images (xplad/mantra official, xrplevm amd64-only — fine on
@@ -120,7 +117,12 @@ jobs:
       # extra-validators uses the simd image. marood (private binary) stays
       # excluded.
       - name: Feature tests (container runtime + multi-validator)
-        run: pnpm --filter starskiff exec vitest run test/xplad-docker.test.ts test/evmd-docker.test.ts test/xrplevm-docker.test.ts test/mantra-docker.test.ts test/extra-validators.test.ts test/cosmos-chains.test.ts
+        working-directory: package
+        run: >-
+          vp test --project feature
+          test/xplad-docker.test.ts test/evmd-docker.test.ts
+          test/xrplevm-docker.test.ts test/mantra-docker.test.ts
+          test/extra-validators.test.ts test/cosmos-chains.test.ts
 
   release:
     name: Release
@@ -136,16 +138,16 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v5
-      - uses: actions/setup-node@v6
+      - uses: voidzero-dev/setup-vp@v1.22.0
         with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
+          node-version: '24'
+          cache: true
+          run-install: false
+
+      - run: vp install --frozen-lockfile
       - uses: changesets/action@v1
         with:
-          publish: pnpm changeset publish
+          publish: vp run release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NPM_TOKEN: ''

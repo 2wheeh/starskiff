@@ -28,12 +28,13 @@ export const MANTRA_DEFAULT_PRECOMPILES: readonly string[] = [
   '0x0000000000000000000000000000000000000a01', // MANTRA app-side precompile
 ]
 
-export type MantraParameters = Omit<CosmosEvmChainParameters, 'image'> & OptionalInstanceSource & {
-  /** EIP-155 EVM chain id, exposed as `eth_chainId`. @default 5888 (mainnet) */
-  evmChainId?: number
-  /** Chain-specific genesis patch, chained after mantra's defaults. */
-  patchGenesis?: (genesis: Genesis) => Genesis
-}
+export type MantraParameters = Omit<CosmosEvmChainParameters, 'image'> &
+  OptionalInstanceSource & {
+    /** EIP-155 EVM chain id, exposed as `eth_chainId`. @default 5888 (mainnet) */
+    evmChainId?: number
+    /** Chain-specific genesis patch, chained after mantra's defaults. */
+    patchGenesis?: (genesis: Genesis) => Genesis
+  }
 
 /**
  * Defines a mantra (MANTRA chain) instance.
@@ -67,7 +68,7 @@ export const mantra = Instance.define((parameters?: MantraParameters) => {
     prefix = 'mantra',
     // 18-decimal denom needs large amounts (power reduction 1e18).
     validatorBalance = '100000000000000000000000', // 1e23
-    validatorStake = '10000000000000000000000',    // 1e22
+    validatorStake = '10000000000000000000000', // 1e22
     evmChainId = 5888,
     patchGenesis: userPatch,
     ...rest
@@ -79,10 +80,19 @@ export const mantra = Instance.define((parameters?: MantraParameters) => {
   // omitted → mantra mainnet set; explicit `undefined` → pass through (binary
   // default, which is empty); `[]` → disable all; `[...]` → overwrite.
   const activeStaticPrecompiles =
-    'activeStaticPrecompiles' in params ? params.activeStaticPrecompiles : MANTRA_DEFAULT_PRECOMPILES
+    'activeStaticPrecompiles' in params
+      ? params.activeStaticPrecompiles
+      : MANTRA_DEFAULT_PRECOMPILES
 
   return cosmosEvmBase({
-    binary, name: 'mantra', chainId, denom, prefix, validatorBalance, validatorStake, ...rest,
+    binary,
+    name: 'mantra',
+    chainId,
+    denom,
+    prefix,
+    validatorBalance,
+    validatorStake,
+    ...rest,
     image,
     evmChainId,
     activeStaticPrecompiles,
@@ -105,22 +115,25 @@ export const mantra = Instance.define((parameters?: MantraParameters) => {
         // If denom has no leading `a` (e.g. plain "stake"), display === denom
         // — a second denom_units entry would duplicate the denom and fail
         // genesis validation, so collapse to a single unit in that case.
-        const denomUnits = display === denom
-          ? [{ denom, exponent: 0, aliases: [] }]
-          : [
-              { denom, exponent: 0, aliases: [] },
-              { denom: display, exponent: 18, aliases: [] },
-            ]
-        genesis.app_state.bank.denom_metadata = [{
-          description: 'The native token.',
-          denom_units: denomUnits,
-          base: denom,
-          display,
-          name: display.toUpperCase(),
-          symbol: display.toUpperCase(),
-          uri: '',
-          uri_hash: '',
-        }]
+        const denomUnits =
+          display === denom
+            ? [{ denom, exponent: 0, aliases: [] }]
+            : [
+                { denom, exponent: 0, aliases: [] },
+                { denom: display, exponent: 18, aliases: [] },
+              ]
+        genesis.app_state.bank.denom_metadata = [
+          {
+            description: 'The native token.',
+            denom_units: denomUnits,
+            base: denom,
+            display,
+            name: display.toUpperCase(),
+            symbol: display.toUpperCase(),
+            uri: '',
+            uri_hash: '',
+          },
+        ]
       }
 
       return userPatch ? userPatch(genesis) : genesis

@@ -1,14 +1,15 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { patchToml } from '../src/cosmos.js'
 
 describe('SDK config compatibility', () => {
   const directories: string[] = []
   afterEach(() => {
     vi.restoreAllMocks()
-    for (const directory of directories.splice(0)) fs.rmSync(directory, { recursive: true, force: true })
+    for (const directory of directories.splice(0))
+      fs.rmSync(directory, { recursive: true, force: true })
   })
 
   function config(contents: string) {
@@ -25,7 +26,9 @@ describe('SDK config compatibility', () => {
     const file = config('[api]\naddress = "tcp://localhost:1317"\n[grpc-web]\nenable = true\n')
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     patchToml(file, { 'api.address': 'tcp://0.0.0.0:11317' }, 'marood', optionalDefaults)
-    expect(fs.readFileSync(file, 'utf8')).toBe('[api]\naddress = "tcp://0.0.0.0:11317"\n[grpc-web]\nenable = true\n')
+    expect(fs.readFileSync(file, 'utf8')).toBe(
+      '[api]\naddress = "tcp://0.0.0.0:11317"\n[grpc-web]\nenable = true\n',
+    )
     expect(warn).not.toHaveBeenCalled()
   })
 
@@ -40,8 +43,15 @@ describe('SDK config compatibility', () => {
   it('still warns for missing required keys, including explicit gRPC-Web overrides', () => {
     const file = config('[grpc-web]\nenable = true\n')
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    patchToml(file, { 'api.address': 'tcp://localhost:1317', 'grpc-web.address': 'localhost:9091' }, 'marood', optionalDefaults)
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('no matching key for api.address, grpc-web.address'))
+    patchToml(
+      file,
+      { 'api.address': 'tcp://localhost:1317', 'grpc-web.address': 'localhost:9091' },
+      'marood',
+      optionalDefaults,
+    )
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('no matching key for api.address, grpc-web.address'),
+    )
   })
 
   it('patches gas prices when supported and warns for unsupported explicit overrides', () => {
@@ -52,6 +62,8 @@ describe('SDK config compatibility', () => {
     const xpla = config('[api]\nenable = true\n')
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     patchToml(xpla, { 'minimum-gas-prices': '1axpla' }, 'xplad', optionalDefaults)
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('no matching key for minimum-gas-prices'))
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('no matching key for minimum-gas-prices'),
+    )
   })
 })

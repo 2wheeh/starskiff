@@ -107,54 +107,55 @@ export type MaroodPrivacyZkArtifacts = {
   directory: string
 }
 
-export type MaroodParameters = Omit<CosmosEvmChainParameters, 'image'> & InstanceSource & {
-  /**
-   * Absolute host path to a fresh Privacy GenesisStateV4 JSON file.
-   * Its audit PoP must bind to this instance's chainId and initial height 1;
-   * its native asset must use the selected network's fee denom.
-   * Starskiff inserts the public JSON into app_state.privacy before gentx.
-   */
-  privacyGenesis: string
-  /**
-   * External Clairveil v0.6.1 audit-field artifacts.
-   *
-   * Omit this for a self-contained image whose artifacts and environment are
-   * already configured. Starskiff validates only the host path; marood's
-   * strict preflight remains the authority for artifact contents.
-   */
-  privacyZkArtifacts?: MaroodPrivacyZkArtifacts
-  /**
-   * Network preset selecting chain ids and denoms. @default "testnet"
-   *
-   * `testnet` matches viem's `marooTestnet` (`import { marooTestnet } from
-   * 'viem/chains'`), so it's the right default for local EVM testing.
-   */
-  network?: MaroodNetwork
-  /**
-   * Contracts preinstalled at genesis (`evm.preinstalls`).
-   * Pass `[]` to disable. @default {@link MAROO_PREINSTALLS}
-   */
-  preinstalls?: readonly EvmPreinstall[]
-  /**
-   * Bech32 address for `pcl.params.policy_admin`, which gates the PCL
-   * precompile's admin methods. Also creates or updates the Privacy
-   * contract-policy owner, preserving existing policies.
-   */
-  policyAdmin?: string
-  /**
-   * Bech32 address for `okrw.params.minter_address`, which gates OKRW
-   * `mint`/`burn`. No default.
-   */
-  minterAddress?: string
-  /**
-   * Bech32 addresses written to `pcl.params.entrypoints` — the ERC-4337
-   * entrypoint contracts the PCL precompile accepts UserOperations from.
-   * @default {@link MAROO_DEFAULT_PCL_ENTRYPOINTS}
-   */
-  entrypoints?: readonly string[]
-  /** Chain-specific genesis patch, chained after marood's defaults. */
-  patchGenesis?: (genesis: Genesis) => Genesis
-}
+export type MaroodParameters = Omit<CosmosEvmChainParameters, 'image'> &
+  InstanceSource & {
+    /**
+     * Absolute host path to a fresh Privacy GenesisStateV4 JSON file.
+     * Its audit PoP must bind to this instance's chainId and initial height 1;
+     * its native asset must use the selected network's fee denom.
+     * Starskiff inserts the public JSON into app_state.privacy before gentx.
+     */
+    privacyGenesis: string
+    /**
+     * External Clairveil v0.6.1 audit-field artifacts.
+     *
+     * Omit this for a self-contained image whose artifacts and environment are
+     * already configured. Starskiff validates only the host path; marood's
+     * strict preflight remains the authority for artifact contents.
+     */
+    privacyZkArtifacts?: MaroodPrivacyZkArtifacts
+    /**
+     * Network preset selecting chain ids and denoms. @default "testnet"
+     *
+     * `testnet` matches viem's `marooTestnet` (`import { marooTestnet } from
+     * 'viem/chains'`), so it's the right default for local EVM testing.
+     */
+    network?: MaroodNetwork
+    /**
+     * Contracts preinstalled at genesis (`evm.preinstalls`).
+     * Pass `[]` to disable. @default {@link MAROO_PREINSTALLS}
+     */
+    preinstalls?: readonly EvmPreinstall[]
+    /**
+     * Bech32 address for `pcl.params.policy_admin`, which gates the PCL
+     * precompile's admin methods. Also creates or updates the Privacy
+     * contract-policy owner, preserving existing policies.
+     */
+    policyAdmin?: string
+    /**
+     * Bech32 address for `okrw.params.minter_address`, which gates OKRW
+     * `mint`/`burn`. No default.
+     */
+    minterAddress?: string
+    /**
+     * Bech32 addresses written to `pcl.params.entrypoints` — the ERC-4337
+     * entrypoint contracts the PCL precompile accepts UserOperations from.
+     * @default {@link MAROO_DEFAULT_PCL_ENTRYPOINTS}
+     */
+    entrypoints?: readonly string[]
+    /** Chain-specific genesis patch, chained after marood's defaults. */
+    patchGenesis?: (genesis: Genesis) => Genesis
+  }
 
 const PRIVACY_ZK_CONTAINER_DIRECTORY = '/starskiff/privacy-zk-artifacts'
 const PRIVACY_ZK_ARTIFACT_DIR_ENV = 'CLAIRVEIL_PRIVACY_ZK_ARTIFACT_DIR'
@@ -187,9 +188,7 @@ export function resolveMaroodPrivacyZkRuntime(
     )
   }
 
-  const artifactDirectory = containerRuntime
-    ? PRIVACY_ZK_CONTAINER_DIRECTORY
-    : artifacts.directory
+  const artifactDirectory = containerRuntime ? PRIVACY_ZK_CONTAINER_DIRECTORY : artifacts.directory
   const environment: Record<string, string> = {
     [PRIVACY_ZK_ARTIFACT_DIR_ENV]: artifactDirectory,
     [PRIVACY_ZK_PREFLIGHT_MODE_ENV]: 'strict',
@@ -230,19 +229,34 @@ export type PatchMaroodGenesisOptions = {
  * `opts.patchGenesis` so caller overrides always win.
  */
 export function patchMaroodGenesis(genesis: Genesis, opts: PatchMaroodGenesisOptions): Genesis {
-  const { preset, preinstalls, privacyGenesis, policyAdmin, minterAddress, entrypoints, patchGenesis: userPatch } = opts
+  const {
+    preset,
+    preinstalls,
+    privacyGenesis,
+    policyAdmin,
+    minterAddress,
+    entrypoints,
+    patchGenesis: userPatch,
+  } = opts
   const feeDenom = preset.feeDenom
 
   if (typeof privacyGenesis !== 'string' || !path.isAbsolute(privacyGenesis)) {
-    throw new Error('marood: privacyGenesis must be an absolute host path to a fresh Privacy V4 JSON file.')
+    throw new Error(
+      'marood: privacyGenesis must be an absolute host path to a fresh Privacy V4 JSON file.',
+    )
   }
   const privacy = JSON.parse(fs.readFileSync(privacyGenesis, 'utf-8'))
   if (privacy?.format_version !== 4 || privacy.mode !== 'FRESH' || privacy.initial_height !== 1) {
-    throw new Error('marood: privacyGenesis must describe FRESH Privacy V4 genesis at initial_height 1.')
+    throw new Error(
+      'marood: privacyGenesis must describe FRESH Privacy V4 genesis at initial_height 1.',
+    )
   }
-  if (!Array.isArray(privacy.asset_registry) || !privacy.asset_registry.some(
-    (asset: { canonical_denom?: string } | null) => asset?.canonical_denom === feeDenom,
-  )) {
+  if (
+    !Array.isArray(privacy.asset_registry) ||
+    !privacy.asset_registry.some(
+      (asset: { canonical_denom?: string } | null) => asset?.canonical_denom === feeDenom,
+    )
+  ) {
     throw new Error(`marood: privacyGenesis must register the native fee denom ${feeDenom}.`)
   }
   genesis.app_state.privacy = privacy
@@ -250,9 +264,7 @@ export function patchMaroodGenesis(genesis: Genesis, opts: PatchMaroodGenesisOpt
   // Governance uses the fee denom, while staking uses the bond denom.
   const gov = genesis.app_state.gov
   if (gov?.params?.min_deposit?.[0]) gov.params.min_deposit[0].denom = feeDenom
-  const govParams = gov?.params as
-    | { expedited_min_deposit?: { denom: string }[] }
-    | undefined
+  const govParams = gov?.params as { expedited_min_deposit?: { denom: string }[] } | undefined
   if (govParams?.expedited_min_deposit?.[0]) {
     govParams.expedited_min_deposit[0].denom = feeDenom
   }
@@ -312,12 +324,17 @@ export function patchMaroodGenesis(genesis: Genesis, opts: PatchMaroodGenesisOpt
   }
 
   if (policyAdmin && pcl?.params) {
-    const policies = pcl.contract_policies ??= []
-    const privacyPolicy = policies.find((policy) => policy.config.contract === MAROO_PRIVACY_PRECOMPILE)
+    const policies = (pcl.contract_policies ??= [])
+    const privacyPolicy = policies.find(
+      (policy) => policy.config.contract === MAROO_PRIVACY_PRECOMPILE,
+    )
     if (privacyPolicy) {
       privacyPolicy.config.admin = policyAdmin
     } else {
-      policies.push({ config: { contract: MAROO_PRIVACY_PRECOMPILE, admin: policyAdmin }, policies: [] })
+      policies.push({
+        config: { contract: MAROO_PRIVACY_PRECOMPILE, admin: policyAdmin },
+        policies: [],
+      })
     }
   }
 
@@ -390,7 +407,7 @@ export const marood = Instance.define((parameters: MaroodParameters) => {
     prefix = 'maroo',
     // 18-decimal chain: power reduction is 1e18, so stake amounts mirror evmd.
     validatorBalance = '100000000000000000000000', // 1e23
-    validatorStake = '10000000000000000000000',    // 1e22
+    validatorStake = '10000000000000000000000', // 1e22
     minimumGasPrices = `0${preset.feeDenom}`,
     preinstalls = MAROO_PREINSTALLS,
     policyAdmin,
@@ -405,7 +422,9 @@ export const marood = Instance.define((parameters: MaroodParameters) => {
   // No default image (private node source): image or binary required.
   const image = resolveInstanceImage('marood', params)
   if (typeof privacyGenesis !== 'string' || !path.isAbsolute(privacyGenesis)) {
-    throw new Error('marood: privacyGenesis must be an absolute host path to a fresh Privacy V4 JSON file.')
+    throw new Error(
+      'marood: privacyGenesis must be an absolute host path to a fresh Privacy V4 JSON file.',
+    )
   }
   const privacyZkRuntime = resolveMaroodPrivacyZkRuntime(privacyZkArtifacts, Boolean(image))
 
@@ -415,8 +434,15 @@ export const marood = Instance.define((parameters: MaroodParameters) => {
     'activeStaticPrecompiles' in params ? params.activeStaticPrecompiles : MAROO_DEFAULT_PRECOMPILES
 
   return cosmosEvmBase({
-    binary, name: 'marood', chainId, denom, prefix, validatorBalance, validatorStake,
-    minimumGasPrices, ...rest,
+    binary,
+    name: 'marood',
+    chainId,
+    denom,
+    prefix,
+    validatorBalance,
+    validatorStake,
+    minimumGasPrices,
+    ...rest,
     image,
     runtime: privacyZkRuntime,
     // app.toml's compiled-in default is the mainnet EVM chain id; make the
@@ -424,6 +450,14 @@ export const marood = Instance.define((parameters: MaroodParameters) => {
     evmChainId: preset.evmChainId,
     activeStaticPrecompiles,
     patchGenesis: (genesis) =>
-      patchMaroodGenesis(genesis, { preset, preinstalls, privacyGenesis, policyAdmin, minterAddress, entrypoints, patchGenesis: userPatch }),
+      patchMaroodGenesis(genesis, {
+        preset,
+        preinstalls,
+        privacyGenesis,
+        policyAdmin,
+        minterAddress,
+        entrypoints,
+        patchGenesis: userPatch,
+      }),
   })
 })

@@ -1,7 +1,7 @@
-import { ScriptTarget } from 'typescript';
-import { defineConfig } from 'vocs/config';
+import { ScriptTarget } from 'typescript'
+import { defineConfig } from 'vocs/config'
 
-import pkg from 'starskiff/package.json' with { type: 'json' };
+import pkg from 'starskiff/package.json' with { type: 'json' }
 
 export default defineConfig({
   // Pin the twoslash target below ESNext: @typescript/vfs 1.6.4's known-lib
@@ -78,4 +78,4 @@ export default defineConfig({
       ],
     },
   ],
-});
+})

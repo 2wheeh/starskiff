@@ -7,38 +7,55 @@ import type { OptionalInstanceSource } from '../source.js'
 export const SEID_DEFAULT_IMAGE =
   'ghcr.io/sei-protocol/sei@sha256:614b8219c1e2786ad8eaf9ba31c209cfc542f032a7c09649422ec4a15b62c666'
 
-export type SeidParameters = Omit<CosmosChainParameters, 'image'> & OptionalInstanceSource & {
-  /** EVM HTTP JSON-RPC port. @default 8545 */
-  evmPort?: number
-  patchGenesis?: (genesis: Genesis) => Genesis
-}
+export type SeidParameters = Omit<CosmosChainParameters, 'image'> &
+  OptionalInstanceSource & {
+    /** EVM HTTP JSON-RPC port. @default 8545 */
+    evmPort?: number
+    patchGenesis?: (genesis: Genesis) => Genesis
+  }
 
 /** An ephemeral Sei chain using native Cosmos secp256k1 accounts. */
 export const seid = Instance.define((parameters?: SeidParameters) => {
   const params = parameters ?? {}
   const { binary = 'seid', evmPort = 8545, patchGenesis: userPatch, ...rest } = params
   if (['pacific-1', 'atlantic-2', 'arctic-1'].includes(rest.chainId ?? '')) {
-    throw new Error('Sei embeds public-network genesis for this chainId. Use a local chain ID such as starskiff-sei-1.')
+    throw new Error(
+      'Sei embeds public-network genesis for this chainId. Use a local chain ID such as starskiff-sei-1.',
+    )
   }
   const base = cosmosBase({
-    name: 'seid', binary, chainId: 'starskiff-sei-1', denom: 'usei', prefix: 'sei', ...rest,
+    name: 'seid',
+    binary,
+    chainId: 'starskiff-sei-1',
+    denom: 'usei',
+    prefix: 'sei',
+    ...rest,
     image: resolveInstanceImage('seid', params, SEID_DEFAULT_IMAGE),
     genesisCommand: [],
     extraConfigToml: { mode: 'validator', 'p2p.bootstrap-peers': '' },
     extraPorts: [evmPort],
-    extraAppToml: { 'evm.http_enabled': 'true', 'evm.http_port': String(evmPort), 'evm.ws_enabled': 'false' },
+    extraAppToml: {
+      'evm.http_enabled': 'true',
+      'evm.http_port': String(evmPort),
+      'evm.ws_enabled': 'false',
+    },
     extraReadinessCheck: async () => {
       try {
         const response = await fetch(`http://localhost:${evmPort}`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_blockNumber', params: [] }),
         })
-        const data = await response.json() as { result?: string }
+        const data = (await response.json()) as { result?: string }
         return response.ok && typeof data.result === 'string'
-      } catch { return false }
+      } catch {
+        return false
+      }
     },
     patchGenesis(genesis) {
-      const staking = genesis.app_state.staking as { params: { bond_denom: string; max_voting_power_ratio: string } }
+      const staking = genesis.app_state.staking as {
+        params: { bond_denom: string; max_voting_power_ratio: string }
+      }
       staking.params.max_voting_power_ratio = '1.000000000000000000'
       return userPatch ? userPatch(genesis) : genesis
     },
@@ -46,16 +63,33 @@ export const seid = Instance.define((parameters?: SeidParameters) => {
       // Sei's Tendermint fork selects its initial consensus participants from
       // this top-level list; collect-gentxs leaves it empty.
       const genutil = genesis.app_state.genutil as {
-        gen_txs: { body: { messages: { pubkey: { key: string }; value: { amount: string }; description: { moniker: string } }[] } }[]
+        gen_txs: {
+          body: {
+            messages: {
+              pubkey: { key: string }
+              value: { amount: string }
+              description: { moniker: string }
+            }[]
+          }
+        }[]
       }
       return {
         ...genesis,
-        validators: genutil.gen_txs.flatMap(tx => tx.body.messages.map(msg => ({
-          pub_key: { type: 'tendermint/PubKeyEd25519', value: msg.pubkey.key },
-          power: (BigInt(msg.value.amount) / 1_000_000n).toString(), name: msg.description.moniker,
-        }))),
+        validators: genutil.gen_txs.flatMap((tx) =>
+          tx.body.messages.map((msg) => ({
+            pub_key: { type: 'tendermint/PubKeyEd25519', value: msg.pubkey.key },
+            power: (BigInt(msg.value.amount) / 1_000_000n).toString(),
+            name: msg.description.moniker,
+          })),
+        ),
       }
     },
   })
-  return { ...base, evmPort, get evmUrl() { return `http://localhost:${evmPort}` } }
+  return {
+    ...base,
+    evmPort,
+    get evmUrl() {
+      return `http://localhost:${evmPort}`
+    },
+  }
 })

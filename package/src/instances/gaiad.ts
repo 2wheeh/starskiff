@@ -40,7 +40,11 @@ export const gaiad = Instance.define((parameters?: GaiadParameters) => {
   const { binary = 'gaiad', denom = 'stake', ...rest } = params
   const image = resolveInstanceImage('gaiad', params, GAIAD_DEFAULT_IMAGE)
   return cosmosBase({
-    binary, name: 'gaiad', denom, ...rest, image,
+    binary,
+    name: 'gaiad',
+    denom,
+    ...rest,
+    image,
     patchGenesis: (genesis) => {
       if (genesis.app_state.feemarket) {
         const fm = genesis.app_state.feemarket

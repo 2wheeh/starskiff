@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vite-plus/test'
 
 // `x` calls are recorded here so assertions can check exactly which docker
 // subcommands ran.
@@ -20,7 +20,11 @@ vi.mock('tinyexec', () => ({
       return Promise.resolve({ exitCode: mockState.imagePresent ? 0 : 1, stdout: '', stderr: '' })
     }
     if (args[0] === 'pull') {
-      return Promise.resolve({ exitCode: mockState.pullExitCode, stdout: '', stderr: mockState.pullStderr })
+      return Promise.resolve({
+        exitCode: mockState.pullExitCode,
+        stdout: '',
+        stderr: mockState.pullStderr,
+      })
     }
     return Promise.resolve({ exitCode: 0, stdout: '', stderr: '' })
   }),

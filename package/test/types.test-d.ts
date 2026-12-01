@@ -14,7 +14,7 @@ import {
   type MaroodPrivacyZkArtifacts,
   type OptionalInstanceSource,
 } from '../src/index.js'
-import { expectTypeOf } from 'vitest'
+import { expectTypeOf } from 'vite-plus/test'
 import { marooFixtures } from './fixtures/maroo/index.js'
 
 // CosmosInstance extra fields should be inferred
@@ -48,16 +48,24 @@ expectTypeOf(xrplevmChain.evmChainId).toBeNumber()
 expectTypeOf(simdChain.grpcPort).toBeNumber()
 
 expectTypeOf<CosmosEvmBaseParameters['evmChainId']>().toEqualTypeOf<number | undefined>()
-expectTypeOf<'evmChainId' extends keyof CosmosEvmChainParameters ? true : false>().toEqualTypeOf<false>()
+expectTypeOf<
+  'evmChainId' extends keyof CosmosEvmChainParameters ? true : false
+>().toEqualTypeOf<false>()
 expectTypeOf<'evmChainId' extends keyof MaroodParameters ? true : false>().toEqualTypeOf<false>()
-expectTypeOf<CosmosBaseParameters['runtime']>().toEqualTypeOf<CosmosRuntimeOptions | ((homeDir: string) => CosmosRuntimeOptions) | undefined>()
+expectTypeOf<CosmosBaseParameters['runtime']>().toEqualTypeOf<
+  CosmosRuntimeOptions | ((homeDir: string) => CosmosRuntimeOptions) | undefined
+>()
 expectTypeOf<CosmosEvmBaseParameters['runtime']>().toEqualTypeOf<CosmosRuntimeOptions | undefined>()
 expectTypeOf<'runtime' extends keyof MaroodParameters ? true : false>().toEqualTypeOf<false>()
 
 const privacyZkArtifacts: MaroodPrivacyZkArtifacts = {
   directory: marooFixtures.directory,
 }
-const maroodChain = Instance.marood({ image: 'maroo:local', privacyGenesis: marooFixtures.testnetGenesis, privacyZkArtifacts })
+const maroodChain = Instance.marood({
+  image: 'maroo:local',
+  privacyGenesis: marooFixtures.testnetGenesis,
+  privacyZkArtifacts,
+})
 expectTypeOf(maroodChain.evmUrl).toBeString()
 
 // High-level instance sources are mutually exclusive. Image-backed wrappers
@@ -83,9 +91,9 @@ Instance.mantra({ image: 'registry/mantra:v1' })
 Instance.evmd({ binary: 'evmd' })
 
 // @ts-expect-error A source is required when there is no built-in default.
-const missingRequiredSource: InstanceSource = {}
+const _missingRequiredSource: InstanceSource = {}
 // @ts-expect-error An image and binary cannot select two runtimes at once.
-const conflictingSource: InstanceSource = { image: 'registry/chain:v1', binary: 'chaind' }
+const _conflictingSource: InstanceSource = { image: 'registry/chain:v1', binary: 'chaind' }
 // @ts-expect-error Default-image wrappers still reject conflicting overrides.
 Instance.simd({ image: 'registry/simd:v1', binary: 'simd' })
 // @ts-expect-error Every shipped default-image wrapper uses the same exclusive source contract.
@@ -102,7 +110,10 @@ Instance.mantra({ image: 'registry/mantra:v1', binary: 'mantrachaind' })
 Instance.evmd({ image: 'registry/evmd:v1', binary: 'evmd' })
 
 Instance.marood({ image: 'registry/marood:v0.11.0', privacyGenesis: marooFixtures.testnetGenesis })
-Instance.marood({ binary: 'marood', privacyGenesis: marooFixtures.mainnetGenesis, network: 'mainnet' }, { timeout: 30_000 })
+Instance.marood(
+  { binary: 'marood', privacyGenesis: marooFixtures.mainnetGenesis, network: 'mainnet' },
+  { timeout: 30_000 },
+)
 // @ts-expect-error marood has no default source.
 Instance.marood()
 // @ts-expect-error Other marood parameters do not replace its required source.
@@ -128,9 +139,7 @@ const customEvm = cosmosEvmBase({
 expectTypeOf(customCosmos.rpcUrl).toBeString()
 expectTypeOf(customEvm.evmUrl).toBeString()
 
-type CustomChainParameters =
-  & Omit<CosmosChainParameters, 'image'>
-  & OptionalInstanceSource
+type CustomChainParameters = Omit<CosmosChainParameters, 'image'> & OptionalInstanceSource
 const customChain = Instance.define((parameters?: CustomChainParameters) => {
   const { binary = 'customd', image, ...rest } = parameters || {}
   return cosmosBase({ binary, image, name: 'custom', ...rest })

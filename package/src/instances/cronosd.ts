@@ -3,17 +3,32 @@ import { cosmosEvmBase, type CosmosEvmChainParameters, type Genesis } from '../c
 import { resolveInstanceImage } from '../docker.js'
 import type { InstanceSource } from '../source.js'
 
-export type CronosdParameters = Omit<CosmosEvmChainParameters, 'image' | 'activeStaticPrecompiles'> & InstanceSource & {
-  patchGenesis?: (genesis: Genesis) => Genesis
-}
+export type CronosdParameters = Omit<
+  CosmosEvmChainParameters,
+  'image' | 'activeStaticPrecompiles'
+> &
+  InstanceSource & {
+    patchGenesis?: (genesis: Genesis) => Genesis
+  }
 
 /** Cronos EVM. Supply a Cronos v1.8.0 binary or an image containing cronosd. */
 export const cronosd = Instance.define((parameters: CronosdParameters) => {
   const image = resolveInstanceImage('cronosd', parameters ?? {})
-  const { binary = 'cronosd', denom = 'basecro', patchGenesis: userPatch, relayerHints, ...rest } = parameters
+  const {
+    binary = 'cronosd',
+    denom = 'basecro',
+    patchGenesis: userPatch,
+    relayerHints,
+    ...rest
+  } = parameters
   return cosmosEvmBase({
-    name: 'cronosd', binary, chainId: 'cronosmainnet_25-1', prefix: 'crc', denom,
-    validatorBalance: '100000000000000000000000', validatorStake: '10000000000000000000000',
+    name: 'cronosd',
+    binary,
+    chainId: 'cronosmainnet_25-1',
+    prefix: 'crc',
+    denom,
+    validatorBalance: '100000000000000000000000',
+    validatorStake: '10000000000000000000000',
     ...rest,
     image,
     // Upstream always starts a websocket listener. Use an OS-assigned port

@@ -1,0 +1,23 @@
+import { defineConfig } from 'vite-plus'
+
+export default defineConfig({
+  fmt: {
+    singleQuote: true,
+    semi: false,
+    sortPackageJson: false,
+    ignorePatterns: [
+      'pnpm-lock.yaml',
+      '**/CHANGELOG.md',
+      'docs/src/pages.gen.ts',
+      'docs/src/pages/**/*.mdx',
+      'package/README.md',
+      'package/test/fixtures/**/*.json',
+      'notes/**',
+    ],
+  },
+  lint: {
+    jsPlugins: [{ name: 'vite-plus', specifier: 'vite-plus/oxlint-plugin' }],
+    rules: { 'vite-plus/prefer-vite-plus-imports': 'error' },
+    options: { typeAware: true, typeCheck: true },
+  },
+})

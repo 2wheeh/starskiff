@@ -11,8 +11,12 @@
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
-    "verbatimModuleSyntax": true
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    // Static checks use source types. The runtime smoke test follows the package exports to dist.
+    "paths": {
+      "starskiff": ["./src/index.ts"]
+    }
   },
-  "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.test.json" }],
-  "files": []
+  "include": ["src", "test", "vite.config.ts"]
 }

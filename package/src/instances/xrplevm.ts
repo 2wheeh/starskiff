@@ -30,12 +30,13 @@ export const XRPLEVM_DEFAULT_PRECOMPILES: readonly string[] = [
   '0x0000000000000000000000000000000000000805', // Gov
 ]
 
-export type XrplevmParameters = Omit<CosmosEvmChainParameters, 'image'> & OptionalInstanceSource & {
-  /** EVM JSON-RPC chain ID, independent of the Cosmos chain ID. @default derived from `chainId`, then 1440000 */
-  evmChainId?: number
-  /** Chain-specific genesis patch, chained after xrplevm's defaults. */
-  patchGenesis?: (genesis: Genesis) => Genesis
-}
+export type XrplevmParameters = Omit<CosmosEvmChainParameters, 'image'> &
+  OptionalInstanceSource & {
+    /** EVM JSON-RPC chain ID, independent of the Cosmos chain ID. @default derived from `chainId`, then 1440000 */
+    evmChainId?: number
+    /** Chain-specific genesis patch, chained after xrplevm's defaults. */
+    patchGenesis?: (genesis: Genesis) => Genesis
+  }
 
 /**
  * Defines an xrplevm (XRPL EVM sidechain) instance.
@@ -70,7 +71,7 @@ export const xrplevm = Instance.define((parameters?: XrplevmParameters) => {
     prefix = 'ethm',
     // 18-decimal denom needs large amounts (power reduction 1e18).
     validatorBalance = '100000000000000000000000', // 1e23
-    validatorStake = '10000000000000000000000',    // 1e22
+    validatorStake = '10000000000000000000000', // 1e22
     evmChainId: requestedEvmChainId,
     patchGenesis: userPatch,
     ...rest
@@ -81,18 +82,28 @@ export const xrplevm = Instance.define((parameters?: XrplevmParameters) => {
   // Never use app.toml's compiled-in default (9999). An explicit override
   // wins; otherwise preserve the mainnet-style Cosmos ID inference and fall
   // back to XRPL EVM mainnet's 1440000.
-  const evmChainId = requestedEvmChainId === undefined
-    ? Number((chainId.match(/_(\d+)-/) ?? [])[1] ?? 1440000)
-    : requestedEvmChainId
+  const evmChainId =
+    requestedEvmChainId === undefined
+      ? Number((chainId.match(/_(\d+)-/) ?? [])[1] ?? 1440000)
+      : requestedEvmChainId
 
   // Preserve the three-state semantics of `activeStaticPrecompiles`:
   // omitted → xrplevm mainnet set; explicit `undefined` → pass through (binary
   // default, which is empty); `[]` → disable all; `[...]` → overwrite.
   const activeStaticPrecompiles =
-    'activeStaticPrecompiles' in params ? params.activeStaticPrecompiles : XRPLEVM_DEFAULT_PRECOMPILES
+    'activeStaticPrecompiles' in params
+      ? params.activeStaticPrecompiles
+      : XRPLEVM_DEFAULT_PRECOMPILES
 
   const base = cosmosEvmBase({
-    binary, name: 'xrplevm', chainId, denom, prefix, validatorBalance, validatorStake, ...rest,
+    binary,
+    name: 'xrplevm',
+    chainId,
+    denom,
+    prefix,
+    validatorBalance,
+    validatorStake,
+    ...rest,
     image,
     evmChainId,
     activeStaticPrecompiles,
@@ -125,22 +136,25 @@ export const xrplevm = Instance.define((parameters?: XrplevmParameters) => {
         // If denom has no leading `a` (e.g. plain "stake"), display === denom
         // — a second denom_units entry would duplicate the denom and fail
         // genesis validation, so collapse to a single unit in that case.
-        const denomUnits = display === denom
-          ? [{ denom, exponent: 0, aliases: [] }]
-          : [
-              { denom, exponent: 0, aliases: [] },
-              { denom: display, exponent: 18, aliases: [] },
-            ]
-        genesis.app_state.bank.denom_metadata = [{
-          description: 'The native token.',
-          denom_units: denomUnits,
-          base: denom,
-          display,
-          name: display.toUpperCase(),
-          symbol: display.toUpperCase(),
-          uri: '',
-          uri_hash: '',
-        }]
+        const denomUnits =
+          display === denom
+            ? [{ denom, exponent: 0, aliases: [] }]
+            : [
+                { denom, exponent: 0, aliases: [] },
+                { denom: display, exponent: 18, aliases: [] },
+              ]
+        genesis.app_state.bank.denom_metadata = [
+          {
+            description: 'The native token.',
+            denom_units: denomUnits,
+            base: denom,
+            display,
+            name: display.toUpperCase(),
+            symbol: display.toUpperCase(),
+            uri: '',
+            uri_hash: '',
+          },
+        ]
       }
 
       return userPatch ? userPatch(genesis) : genesis
