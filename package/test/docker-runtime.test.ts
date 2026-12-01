@@ -174,8 +174,8 @@ describe('container-first default images', () => {
     expect(WASMD_DEFAULT_IMAGE).toBe('cosmwasm/wasmd:v0.70.5')
   })
 
-  it('xplad pins the official XPLA v1.14.0-rc4 image', () => {
-    expect(XPLA_DEFAULT_IMAGE).toBe('ghcr.io/xpladev/xpla:v1.14.0-rc4')
+  it('xplad pins the official XPLA v1.15.0 image', () => {
+    expect(XPLA_DEFAULT_IMAGE).toBe('ghcr.io/xpladev/xpla:v1.15.0')
   })
 
   it('evmd pins the image starskiff publishes', () => {

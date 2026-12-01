@@ -3,9 +3,9 @@ import { cosmosBase, type CosmosChainParameters, type Genesis } from '../cosmos.
 import { resolveInstanceImage } from '../docker.js'
 import type { OptionalInstanceSource } from '../source.js'
 
-/** Official Sei v6.7.3 image (linux/amd64 and linux/arm64). */
+/** Official Sei v6.8.0 image (linux/amd64 and linux/arm64). */
 export const SEID_DEFAULT_IMAGE =
-  'ghcr.io/sei-protocol/sei@sha256:0b0a9144aae16463c3f6fc78e64f4ef0f410f25c92eb1a601c596474f51cb4c7'
+  'ghcr.io/sei-protocol/sei@sha256:614b8219c1e2786ad8eaf9ba31c209cfc542f032a7c09649422ec4a15b62c666'
 
 export type SeidParameters = Omit<CosmosChainParameters, 'image'> & OptionalInstanceSource & {
   /** EVM HTTP JSON-RPC port. @default 8545 */

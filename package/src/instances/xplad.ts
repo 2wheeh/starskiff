@@ -22,10 +22,10 @@ export const XPLA_DEFAULT_PRECOMPILES: readonly string[] = [
 ]
 
 /**
- * Published official XPLA v1.14.0-rc4 image from the chain's GHCR registry.
+ * Published official XPLA v1.15.0 image from the chain's GHCR registry.
  * Used unless the caller opts into a binary.
  */
-export const XPLA_DEFAULT_IMAGE = 'ghcr.io/xpladev/xpla:v1.14.0-rc4'
+export const XPLA_DEFAULT_IMAGE = 'ghcr.io/xpladev/xpla:v1.15.0'
 
 export type XpladParameters = Omit<CosmosEvmChainParameters, 'image'> & OptionalInstanceSource & {
   /** Chain-specific genesis patch, chained after xplad's defaults. */
