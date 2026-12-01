@@ -1,5 +1,13 @@
 # starskiff
 
+## 0.8.3
+
+### Patch Changes
+
+- [#57](https://github.com/2wheeh/starskiff/pull/57) [`668630b`](https://github.com/2wheeh/starskiff/commit/668630b67b15fa39ff7dc318a373ca47b3f1f0e1) Thanks [@2wheeh](https://github.com/2wheeh)! - Update default official chain images to Gaia v29.2.0, Sei v6.8.0, XRPL EVM v11.5.0, MANTRA v8.9.0-pre.4, XPLA v1.15.0, and THORChain v3.21.5.
+
+- [#55](https://github.com/2wheeh/starskiff/pull/55) [`a0542af`](https://github.com/2wheeh/starskiff/commit/a0542afaf3c7fbbc0cacd9c5b351070a54b4ab5c) Thanks [@2wheeh](https://github.com/2wheeh)! - Refresh the official THORChain v3.21.1 image digest so `Instance.thornode()` can pull and start its default image.
+
 ## 0.8.2
 
 ### Patch Changes
