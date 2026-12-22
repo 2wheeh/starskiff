@@ -4,9 +4,9 @@ import { cosmosBase, type CosmosChainParameters, type Genesis } from '../cosmos.
 import { resolveInstanceImage } from '../docker.js'
 import type { OptionalInstanceSource } from '../source.js'
 
-/** Official THORChain mainnet v3.21.5 image (linux/amd64; arm64 needs emulation). */
+/** Official THORChain mainnet v3.22.3 image (linux/amd64; arm64 needs emulation). */
 export const THORNODE_DEFAULT_IMAGE =
-  'registry.gitlab.com/thorchain/thornode@sha256:2bc45fffb2a1f51f2b56c4e038ad3712d767bc3cf2411d1fc230f97851080039'
+  'registry.gitlab.com/thorchain/thornode@sha256:3fdfbbb67a719d71aba71d2809c8bfffe8c9abfde8cf7b7f564ef073929dd0dd'
 
 export type ThornodeParameters = Omit<CosmosChainParameters, 'image' | 'extraValidators' | 'validatorStake' | 'denom' | 'prefix'> & OptionalInstanceSource & {
   patchGenesis?: (genesis: Genesis) => Genesis

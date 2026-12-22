@@ -4,13 +4,12 @@ import { resolveInstanceImage } from '../docker.js'
 import type { OptionalInstanceSource } from '../source.js'
 
 /**
- * Official MANTRA chain v8.9.0-pre.4 image, pinned by immutable multi-arch
- * manifest digest. This version is running on mainnet (`mantra-1`, checked
- * 2026-12-01) despite its prerelease suffix. Used unless the caller opts into
- * a binary.
+ * Official MANTRA chain v8.10.1 image, pinned by immutable multi-arch
+ * manifest digest (v8.10 mainnet line, checked 2026-12-22). Used unless the
+ * caller opts into a binary.
  */
 export const MANTRA_DEFAULT_IMAGE =
-  'ghcr.io/mantra-chain/mantrachain@sha256:d74f95428439a3ef6b767315abac07ff9fb353c6b1be37b5f72ffc86812645a3'
+  'ghcr.io/mantra-chain/mantrachain@sha256:44a5fb4c478767bd619facdba87d9823d13bceca5d636e3a31fbe3c6853d0beb'
 
 /**
  * Default active static precompiles for mantra.

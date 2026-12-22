@@ -3,9 +3,9 @@ import { cosmosBase, type CosmosChainParameters, type Genesis } from '../cosmos.
 import { resolveInstanceImage } from '../docker.js'
 import type { OptionalInstanceSource } from '../source.js'
 
-/** Official Provenance v1.31.0 image (linux/amd64 and linux/arm64). */
+/** Official Provenance v1.32.1 image (linux/amd64 and linux/arm64). */
 export const PROVENANCED_DEFAULT_IMAGE =
-  'provenanceio/provenance@sha256:c8d402757aa8e63ae0571da30ab422f2cd9eda4dd41878415cc997a4cbf709f0'
+  'provenanceio/provenance@sha256:58b18dda5c70875386654ae45e8bdf266451b57c64afda64d2602624af9d6b34'
 
 export type ProvenancedParameters = Omit<CosmosChainParameters, 'image'> & OptionalInstanceSource & {
   patchGenesis?: (genesis: Genesis) => Genesis

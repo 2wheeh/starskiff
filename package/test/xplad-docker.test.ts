@@ -64,7 +64,7 @@ describe('xplad (container runtime)', () => {
     expect(messages.length).toBeGreaterThan(0);
   });
 
-  it('activates the v1.14 mainnet precompile set in the running node', async () => {
+  it('activates the v1.16 mainnet precompile set in the running node', async () => {
     const res = await fetch(`${instance.apiUrl}/cosmos/evm/vm/v1/params`);
     expect(res.ok).toBe(true);
     const data = (await res.json()) as { params: { active_static_precompiles: string[] } };
