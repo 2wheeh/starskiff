@@ -13,24 +13,24 @@
     {
       "name": "cronosd",
       "repo": "crypto-org-chain/cronos",
-      "ref": "v1.8.0",
+      "ref": "v1.8.2",
       "reason": "no usable official public node image; the instance requires an injected image or binary",
       "buildType": "prebuilt",
-      "asset": "cronos_1.8.0_Linux_x86_64.tar.gz",
-      "sha256": "0b7290a0a4c41e69d76b0c292fef2104a44250128a38d06e56a2c06a1e695550",
+      "asset": "cronos_1.8.2_Linux_x86_64.tar.gz",
+      "sha256": "4c238288f063449dc15b4de24869c97b96e3510bf0279ca476966958188ee7ec",
       "extract": "tar",
       "binaryPath": "bin/cronosd"
     },
     {
       "name": "dydxprotocold",
       "repo": "dydxprotocol/v4-chain",
-      "ref": "protocol/v9.8.1",
+      "ref": "protocol/v9.11.1",
       "reason": "no usable official public node image; the instance requires an injected image or binary",
       "buildType": "prebuilt",
-      "asset": "dydxprotocold-v9.8.1-linux-amd64.tar.gz",
-      "sha256": "bd76bafaaa18fdf6db9141efec6c589e41da4838f6848eb2494606ade750e448",
+      "asset": "dydxprotocold-v9.11.1-linux-amd64.tar.gz",
+      "sha256": "15181b1ed925a31d77933063709add30b05c7078b8815a34419fccae9ea1ce99",
       "extract": "tar",
-      "binaryPath": "build/dydxprotocold-v9.8.1-linux-amd64"
+      "binaryPath": "build/dydxprotocold-v9.11.1-linux-amd64"
     },
     {
       "name": "hermes",

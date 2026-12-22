@@ -171,11 +171,11 @@ describe('container-first default images', () => {
   })
 
   it('wasmd pins an exact CosmWasm release tag', () => {
-    expect(WASMD_DEFAULT_IMAGE).toBe('cosmwasm/wasmd:v0.70.5')
+    expect(WASMD_DEFAULT_IMAGE).toBe('cosmwasm/wasmd:v0.80.0')
   })
 
-  it('xplad pins the official XPLA v1.15.0 image', () => {
-    expect(XPLA_DEFAULT_IMAGE).toBe('ghcr.io/xpladev/xpla:v1.15.0')
+  it('xplad pins the official XPLA v1.16.0 image', () => {
+    expect(XPLA_DEFAULT_IMAGE).toBe('ghcr.io/xpladev/xpla:v1.16.0')
   })
 
   it('evmd pins the image starskiff publishes', () => {
