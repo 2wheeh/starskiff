@@ -6,6 +6,20 @@ export const DEFAULT_COSMOS_EVM_PK_TYPE_URL = '/cosmos.evm.crypto.v1.ethsecp256k
 /** Legacy Ethermint pk proto URL (e.g. Cronos, older Evmos forks). */
 export const LEGACY_ETHERMINT_PK_TYPE_URL = '/ethermint.crypto.v1.ethsecp256k1.PubKey'
 
+/** A contract preinstalled at genesis via `app_state.evm.preinstalls`. */
+export type EvmPreinstall = {
+  name: string
+  address: string
+  code: string
+}
+
+/** Optional overrides for `bank.denom_metadata` seeded by `Evm.cosmos(...)`. */
+export type DenomMetadataOptions = {
+  display?: string
+  symbol?: string
+  name?: string
+}
+
 export type Ports = {
   /** JSON-RPC (EVM) listen port. Omit to auto-assign on start(). */
   evm?: number
@@ -39,8 +53,10 @@ export type EthermintParameters = {
 }
 
 /** Parameters added by `Evm.cosmos(...)`. */
-export type CosmosEvmParameters<AllowChainIdOverride extends boolean = true> = {
+export type CosmosEvmParameters = {
   ports?: Ports
+  /** EIP-155 EVM chain ID passed via `--evm.evm-chain-id`. */
+  evmChainId?: number
   /**
    * EVM static precompiles written to `evm.params.active_static_precompiles`.
    *
@@ -50,50 +66,53 @@ export type CosmosEvmParameters<AllowChainIdOverride extends boolean = true> = {
    * - `[...]`: overwrite with the given addresses
    */
   activeStaticPrecompiles?: readonly string[] | undefined
-} & (AllowChainIdOverride extends true ? {
-  /** EIP-155 EVM chain ID passed via `--evm.evm-chain-id`. */
-  evmChainId?: number
-} : {})
+}
 
-/** Guaranteed EIP-155 chain ID option (static number or callback always returning a number). */
+/** Narrowed `Evm.cosmos(...)` parameters reflecting `allowChainIdOverride`. */
+export type CosmosEvmParamsFor<AllowOverride extends boolean> =
+  [AllowOverride] extends [false]
+    ? Omit<CosmosEvmParameters, 'evmChainId'>
+    : CosmosEvmParameters
+
+/** Internal helper for definite EIP-155 chain ID options (not re-exported from `evm/index.ts`). */
 export type DefiniteChainIdOption = number | ((context: ChainContext) => number)
-
-/** Nullable EIP-155 chain ID option (callback may return `undefined`). */
-export type MaybeChainIdOption = number | ((context: ChainContext) => number | undefined)
+type ChainIdOption = number | ((context: ChainContext) => number | undefined)
 
 export type EndpointOptions = {
   /** Known or derived EIP-155 EVM chain ID to advertise on the instance. */
-  chainId?: MaybeChainIdOption
+  chainId?: ChainIdOption
   /** Custom `app.toml` mapping for the EVM listener. Defaults to cosmos-evm `json-rpc.*`. */
   appToml?: (port: number) => TomlPatch
 }
 
-export type CosmosEvmOptions<AllowChainIdOverride extends boolean = true> = {
+export type CosmosEvmOptions<AllowOverride extends boolean = boolean> = {
   /** Default `evm.params.active_static_precompiles` for this chain. */
   precompiles?: readonly string[]
+  /** Contracts preinstalled at genesis via `app_state.evm.preinstalls`. */
+  preinstalls?: readonly EvmPreinstall[]
+  /** Override `bank.denom_metadata` display unit, symbol, and currency name. */
+  denomMetadata?: DenomMetadataOptions
   /**
    * Explicit EIP-155 EVM chain ID passed via `--evm.evm-chain-id`.
    * Use this when the binary's compiled-in default does not match the chain preset.
    */
-  chainId?: MaybeChainIdOption
+  chainId?: ChainIdOption
   /**
    * Compiled-in EVM chain ID advertised on `instance.evmChainId` without passing
    * `--evm.evm-chain-id` unless the caller explicitly supplies `evmChainId`.
    */
-  defaultChainId?: MaybeChainIdOption
-  /** Whether callers can override `evmChainId`. @default true */
-  allowChainIdOverride?: AllowChainIdOverride
+  defaultChainId?: ChainIdOption
+  /** Whether callers can override `evmChainId` (or pass `--evm.evm-chain-id` in `startArgs`). @default true */
+  allowChainIdOverride?: AllowOverride
   /** Override ethermint pubkey proto URL. @default {@link DEFAULT_COSMOS_EVM_PK_TYPE_URL} */
   pkTypeUrl?: string
-  /** Seed `evm.params.evm_denom` and decimal-scaled `bank.denom_metadata` automatically. @default true */
-  seedDenomMetadata?: boolean
   /** Bind websocket listener to an ephemeral port to avoid concurrent 8546 collisions. @default true */
   ephemeralWs?: boolean
 }
 
 export type EthermintOptions = {
   /** Known EIP-155 EVM chain ID advertised on the instance. */
-  chainId?: MaybeChainIdOption
+  chainId?: ChainIdOption
   /** Pubkey proto URL for Hermes derivation. @default {@link LEGACY_ETHERMINT_PK_TYPE_URL} */
   pkTypeUrl?: string
   /** Optional `consensus.params.block.max_gas` value for Ethermint base-fee calculation. */

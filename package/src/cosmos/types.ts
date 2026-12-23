@@ -188,9 +188,6 @@ export type ChainContext = {
   chainId: string
   denom: string
   feeDenom: string
-  displayDenom: string | undefined
-  currencySymbol: string | undefined
-  currencyName: string | undefined
   prefix: string
   decimals: number
   derivation: AccountDerivation
@@ -241,9 +238,6 @@ export type ChainDefaults = {
   chainId?: string
   denom?: string
   feeDenom?: string
-  displayDenom?: string
-  currencySymbol?: string
-  currencyName?: string
   prefix?: string
   decimals?: number
   validatorBalance?: string
@@ -252,14 +246,8 @@ export type ChainDefaults = {
   derivation?: AccountDerivation
 }
 
-/** Options accepted by `Cosmos.define`. */
-export type DefineOptions<DefaultImage extends string | undefined = string | undefined> = {
-  /** Instance name (e.g. `"wasmd"`, `"xpla"`). */
-  name: string
-  /** Default executable name (used inside containers and as host fallback). */
-  binary: string
-  /** Pinned container image. Omit to require callers to pass `image` or `binary`. */
-  defaultImage?: DefaultImage
+/** Shared declarative configuration accepted by `Cosmos.define`, `.extend(...)`, and `plan.configure(...)`. */
+export type ChainConfig = {
   /** Default chain identity, denom, decimals, and derivation. */
   defaults?: ChainDefaults
   /** CLI path for genesis subcommands. Use `[]` for SDK forks with root commands. @default ['genesis'] */
@@ -270,13 +258,19 @@ export type DefineOptions<DefaultImage extends string | undefined = string | und
     beforeGentx?: GenesisHook
     /** Runs after `collect-gentxs` / validator setup, before user `patch.genesis`. */
     afterGentx?: GenesisHook
+    /** Runs after user `patch.genesis` (e.g. normalizers such as `xrplevm` `initial_height`). */
+    finalize?: GenesisHook
   }
   /** Replaces default staking gentxs for chains with a custom validator registry. */
   validators?: ValidatorSetupHook
-  /** Additional `config.toml` patches. */
+  /** Required `config.toml` patches (throws if a target key is missing). */
   configToml?: TomlPatch | ((context: TomlContext) => TomlPatch)
-  /** Additional `app.toml` patches. */
+  /** Optional `config.toml` patches (applied only when the target key exists). */
+  optionalConfigToml?: TomlPatch | ((context: TomlContext) => TomlPatch)
+  /** Required `app.toml` patches (throws if a target key is missing). */
   appToml?: TomlPatch | ((context: TomlContext) => TomlPatch)
+  /** Optional `app.toml` patches (applied only when the target key exists). */
+  optionalAppToml?: TomlPatch | ((context: TomlContext) => TomlPatch)
   /** Extra CLI flags appended to `<binary> start`. */
   startArgs?: string[] | ((context: RuntimeContext) => string[])
   /** Runtime environment and read-only container mounts. */
@@ -285,6 +279,24 @@ export type DefineOptions<DefaultImage extends string | undefined = string | und
   readiness?: (context: ReadinessContext) => Promise<boolean>
   /** Synchronous parameter/config validation executed when constructing the instance. */
   validate?: (context: ChainContext) => void
+}
+
+/** Options accepted by `Cosmos.define`. */
+export type DefineOptions<
+  DefaultImage extends string | undefined = string | undefined,
+  Meta extends Record<string, unknown> = {},
+  OmitKeys extends keyof BaseParameters & string = never,
+> = ChainConfig & {
+  /** Instance name (e.g. `"wasmd"`, `"xpla"`). */
+  name: string
+  /** Default executable name (used inside containers and as host fallback). */
+  binary: string
+  /** Pinned container image. Omit to require callers to pass `image` or `binary`. */
+  defaultImage?: DefaultImage
+  /** Typed metadata properties attached to the factory and inherited by `.extend(...)`. */
+  meta?: Meta
+  /** Base parameters excluded from the factory signature and rejected at runtime. */
+  omit?: readonly OmitKeys[]
 }
 
 export type CosmosRuntimeOptions = RuntimeOptions

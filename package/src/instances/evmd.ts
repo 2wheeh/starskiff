@@ -43,13 +43,12 @@ export const evmd = Cosmos.define({
   configToml: { 'mempool.type': 'app' },
   // Cosmos SDK >= v0.54 validates baseapp chain id against genesis on InitChain.
   startArgs: ({ chainId }) => ['--chain-id', chainId],
-})
-  .extend(
-    Evm.cosmos({
-      precompiles: EVMD_DEFAULT_PRECOMPILES,
-      defaultChainId: 262144,
-    }),
-  )
-  .withMeta({ defaultPrecompiles: EVMD_DEFAULT_PRECOMPILES })
+  meta: { defaultPrecompiles: EVMD_DEFAULT_PRECOMPILES },
+}).extend(
+  Evm.cosmos({
+    precompiles: EVMD_DEFAULT_PRECOMPILES,
+    defaultChainId: 262144,
+  }),
+)
 
 export type EvmdParameters = NonNullable<Parameters<typeof evmd>[0]>

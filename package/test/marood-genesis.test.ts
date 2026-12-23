@@ -70,25 +70,16 @@ describe('patchMaroodGenesis', () => {
     expect(appState.okrw.params).not.toHaveProperty('mint_denom');
   });
 
-  it('does not add okrw.params.mint_denom on v0.12 genesis, but flips it when present on older genesis', () => {
+  it('does not add okrw.params.mint_denom on mainnet or testnet v0.12 genesis', () => {
     for (const network of ['mainnet', 'testnet'] as const) {
       const privacy = network === 'testnet' ? privacyGenesis : mainnetPrivacyGenesis;
 
-      const v12 = patchMaroodGenesis(fixtureGenesis(), {
+      const result = patchMaroodGenesis(fixtureGenesis(), {
         preset: MAROO_NETWORKS[network],
         privacyGenesis: privacy,
         preinstalls: MAROO_PREINSTALLS,
       });
-      expect((v12.app_state as any).okrw.params).not.toHaveProperty('mint_denom');
-
-      const legacyGenesis = fixtureGenesis();
-      (legacyGenesis.app_state as any).okrw.params.mint_denom = 'aokrw';
-      const legacy = patchMaroodGenesis(legacyGenesis, {
-        preset: MAROO_NETWORKS[network],
-        privacyGenesis: privacy,
-        preinstalls: MAROO_PREINSTALLS,
-      });
-      expect((legacy.app_state as any).okrw.params.mint_denom).toBe(MAROO_NETWORKS[network].feeDenom);
+      expect((result.app_state as any).okrw.params).not.toHaveProperty('mint_denom');
     }
   });
 

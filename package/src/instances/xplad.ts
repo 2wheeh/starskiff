@@ -35,13 +35,12 @@ export const xplad = Cosmos.define({
     prefix: 'xpla',
     decimals: 18,
   },
-})
-  .extend(
-    Evm.cosmos({
-      precompiles: XPLA_DEFAULT_PRECOMPILES,
-      defaultChainId: 37,
-    }),
-  )
-  .withMeta({ defaultPrecompiles: XPLA_DEFAULT_PRECOMPILES })
+  meta: { defaultPrecompiles: XPLA_DEFAULT_PRECOMPILES },
+}).extend(
+  Evm.cosmos({
+    precompiles: XPLA_DEFAULT_PRECOMPILES,
+    defaultChainId: 37,
+  }),
+)
 
 export type XpladParameters = NonNullable<Parameters<typeof xplad>[0]>

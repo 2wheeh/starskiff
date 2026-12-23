@@ -28,13 +28,12 @@ export const mantra = Cosmos.define({
     prefix: 'mantra',
     decimals: 18,
   },
-})
-  .extend(
-    Evm.cosmos({
-      precompiles: MANTRA_DEFAULT_PRECOMPILES,
-      chainId: 5888,
-    }),
-  )
-  .withMeta({ defaultPrecompiles: MANTRA_DEFAULT_PRECOMPILES })
+  meta: { defaultPrecompiles: MANTRA_DEFAULT_PRECOMPILES },
+}).extend(
+  Evm.cosmos({
+    precompiles: MANTRA_DEFAULT_PRECOMPILES,
+    chainId: 5888,
+  }),
+)
 
 export type MantraParameters = NonNullable<Parameters<typeof mantra>[0]>

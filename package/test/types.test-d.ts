@@ -71,6 +71,14 @@ expectTypeOf<'activeStaticPrecompiles' extends keyof Instance.CronosdParameters 
 expectTypeOf<'extraValidators' extends keyof Instance.ThornodeParameters ? true : false>().toEqualTypeOf<false>()
 // @ts-expect-error thornode still rejects conflicting runtime sources after distributive Omit.
 Instance.thornode({ image: 'a', binary: 'b' })
+// Extensions requiring omitted parameters are rejected while optional ones remain allowed.
+Instance.thornode.extend(
+  // @ts-expect-error thornode omits denom so extensions cannot require it.
+  Cosmos.extension<{ denom: string }>(({ params }) => {
+    params.denom.toUpperCase()
+  }),
+)
+Instance.thornode.extend(Cosmos.extension<{ denom?: string }>(() => {}))
 
 const privacyZkArtifacts: Instance.MaroodPrivacyZkArtifacts = {
   directory: marooFixtures.directory,
@@ -159,29 +167,25 @@ customNoImage()
 // @ts-expect-error Source is still required with other parameters.
 customNoImage({ chainId: 'custom-1' })
 
-// Built-in instances can be extended cleanly while preserving typed metadata
-const projectWasmd = Instance.wasmd.extend(
-  Cosmos.extension({
-    genesis: {
-      afterGentx: {
-        app_state: {
-          staking: { params: { max_validators: 10 } },
-          gov: { params: { voting_period: '5s' } },
-        },
+// Built-in instances can be extended cleanly with a declarative ChainConfig while preserving typed metadata
+const projectWasmd = Instance.wasmd.extend({
+  genesis: {
+    afterGentx: {
+      app_state: {
+        staking: { params: { max_validators: 10 } },
+        gov: { params: { voting_period: '5s' } },
       },
     },
-    configToml: { 'consensus.timeout_commit': '200ms' },
-  }),
-)
+  },
+  configToml: { 'consensus.timeout_commit': '200ms' },
+})
 expectTypeOf(projectWasmd().rpcUrl).toBeString()
 expectTypeOf(projectWasmd.defaultImage).toBeString()
 
-// @ts-expect-error DeclarativeExtension uses top-level genesis/configToml/appToml, not patch.
-Cosmos.extension({ patch: { configToml: { 'consensus.timeout_commit': '200ms' } } })
+// @ts-expect-error Declarative ChainConfig uses top-level genesis/configToml/appToml, not patch.
+Instance.wasmd.extend({ patch: { configToml: { 'consensus.timeout_commit': '200ms' } } })
 
-const extendedXpla = Instance.xplad.extend(
-  Cosmos.extension({ defaults: { chainId: 'local_999-1' } }),
-)
+const extendedXpla = Instance.xplad.extend({ defaults: { chainId: 'local_999-1' } })
 expectTypeOf(extendedXpla.defaultImage).toBeString()
 expectTypeOf(extendedXpla.defaultPrecompiles).toEqualTypeOf<readonly string[]>()
 
@@ -189,12 +193,49 @@ expectTypeOf(extendedXpla.defaultPrecompiles).toEqualTypeOf<readonly string[]>()
 const nullableEvm = Instance.simd.extend(Evm.endpoint({ chainId: () => undefined }))
 expectTypeOf(nullableEvm().evmChainId).toEqualTypeOf<number | undefined>()
 
+// Optional / possibly-undefined chainId properties also yield optional evmChainId
+const optionalChainIdOpts: { chainId?: number } = {}
+const optionalEvm = Instance.simd.extend(Evm.endpoint(optionalChainIdOpts))
+expectTypeOf(optionalEvm().evmChainId).toEqualTypeOf<number | undefined>()
+
+const maybeUndefinedOpts: { chainId: number | undefined } = { chainId: undefined }
+const maybeUndefinedEvm = Instance.simd.extend(Evm.endpoint(maybeUndefinedOpts))
+expectTypeOf(maybeUndefinedEvm().evmChainId).toEqualTypeOf<number | undefined>()
+
+// Excess / unsupported EVM options are rejected at compile time
+// @ts-expect-error Evm.endpoint does not accept defaultChainId.
+Evm.endpoint({ chainId: () => undefined, defaultChainId: 37 })
+// @ts-expect-error Evm.ethermint does not accept defaultChainId.
+Evm.ethermint({ defaultChainId: 37 })
+// @ts-expect-error seedDenomMetadata was removed from Evm.cosmos.
+Evm.cosmos({ chainId: 42, seedDenomMetadata: false })
+
+// allowChainIdOverride: false narrows evmChainId out of Evm.cosmos parameters
+const lockedEvm = Cosmos.define({
+  name: 'locked-evm',
+  binary: 'lockedd',
+  defaultImage: 'registry/lockedd:v1',
+}).extend(Evm.cosmos({ chainId: 12, allowChainIdOverride: false }))
+expectTypeOf(lockedEvm().evmChainId).toBeNumber()
+// @ts-expect-error evmChainId cannot be overridden when allowChainIdOverride is false.
+lockedEvm({ evmChainId: 13 })
+
+// define({ omit }) stays omitted after .extend(Evm.cosmos())
+const noPortsEvm = Cosmos.define({
+  name: 'no-ports-evm',
+  binary: 'noportsd',
+  defaultImage: 'registry/noportsd:v1',
+  omit: ['ports'],
+}).extend(Evm.cosmos({ chainId: 99 }))
+// @ts-expect-error ports remains omitted after composing Evm.cosmos.
+noPortsEvm({ ports: { evm: 8545 } })
+
 // Extensions cannot shadow reserved lifecycle members
 // @ts-expect-error Extensions cannot override `start`.
 Cosmos.extension(() => ({ async start() {} }))
 
 // Unparameterized void extensions must not widen the instance type
-const voidExt = Instance.simd.extend(Cosmos.extension(({ plan }) => { plan.defaults({}) }))
+const voidExt = Instance.simd.extend(Cosmos.extension(({ plan }) => { plan.configure({ defaults: {} }) }))
 // @ts-expect-error Void extension must not introduce an index signature.
 voidExt().nonExistentProp
 
@@ -216,16 +257,29 @@ expectTypeOf(indexedExt().requestCount).toBeNumber()
 // @ts-expect-error Missing required return value for ExtraInstance.
 Cosmos.extension<{}, { customProp: string }>(() => {})
 
-// withMeta overwrites colliding keys cleanly instead of collapsing to never
-const overwrittenMeta = Instance.simd.withMeta({ tag: 'old' }).withMeta({ tag: 'new' })
-expectTypeOf(overwrittenMeta.tag).toEqualTypeOf<'new'>()
-expectTypeOf(overwrittenMeta().rpcUrl).toBeString()
+// define({ meta }) preserves typed metadata across .extend()
+const withStaticMeta = Cosmos.define({
+  name: 'meta-typed',
+  binary: 'metad',
+  defaultImage: 'registry/metad:v1',
+  meta: { tag: 'v1' },
+}).extend({ defaults: { chainId: 'meta-1' } })
+expectTypeOf(withStaticMeta.tag).toEqualTypeOf<'v1'>()
+expectTypeOf(withStaticMeta().rpcUrl).toBeString()
 
-// withMeta rejects reserved factory and intrinsic Function keys
-// @ts-expect-error Cannot shadow reserved `extend` factory method.
-Instance.simd.withMeta({ extend: 'nope' })
-// @ts-expect-error Cannot shadow read-only Function `name` property.
-Instance.simd.withMeta({ name: 'nope' })
+// define({ meta }) rejects reserved factory and intrinsic Function keys
+Cosmos.define({
+  name: 'bad-meta-extend',
+  binary: 'metad',
+  // @ts-expect-error Cannot shadow reserved `extend` factory method.
+  meta: { extend: 'nope' },
+})
+Cosmos.define({
+  name: 'bad-meta-name',
+  binary: 'metad',
+  // @ts-expect-error Cannot shadow read-only Function `name` property.
+  meta: { name: 'nope' },
+})
 
 // Low-level Instance.define still preserves extras and strict positional arguments
 const plain = Instance.define(() => ({
