@@ -1,39 +1,22 @@
-import * as Instance from '../Instance.js'
-import { cosmosBase, type CosmosChainParameters } from '../cosmos.js'
-import { resolveInstanceImage } from '../docker.js'
-import type { OptionalInstanceSource } from '../source.js'
+import * as Cosmos from '../cosmos/index.js'
 
 /**
  * Official Cosmos SDK simapp image. Pinned to a MINOR line (`v0.55`), not a
- * patch — `ghcr.io/cosmos/simapp` only tags minor lines, so this follows the
- * latest patch of that line rather than an exact version. Used unless the
+ * patch — `ghcr.io/cosmos/simapp` only tags minor lines. Used unless the
  * caller opts into a binary.
  */
 export const SIMD_DEFAULT_IMAGE = 'ghcr.io/cosmos/simapp:v0.55'
 
-export type SimdParameters = Omit<CosmosChainParameters, 'image'> & OptionalInstanceSource
-
 /**
  * Defines a simd (Cosmos SDK simapp) instance.
  *
- * Container-first on the official simapp image ({@link SIMD_DEFAULT_IMAGE}) —
- * no Go toolchain, just Docker. Note the image only pins a minor line, so it
- * tracks the latest patch of `v0.55`. Pass `binary` to run a local executable
- * (e.g. an exact-version build), or `image` to bind your own.
- *
- * @example
- * ```ts
- * const instance = Instance.simd({
- *   chainId: 'test-1',
- *   accounts: [{ mnemonic: '...', coins: '1000000000stake' }],
- * })
- * await instance.start()
- * await instance.stop()
- * ```
+ * Container-first on the official simapp image (`Instance.simd.defaultImage`) —
+ * pass `binary` to run a local executable or `image` to bind your own.
  */
-export const simd = Instance.define((parameters?: SimdParameters) => {
-  const params = parameters || {}
-  const { binary = 'simd', ...rest } = params
-  const image = resolveInstanceImage('simd', params, SIMD_DEFAULT_IMAGE)
-  return cosmosBase({ binary, name: 'simd', ...rest, image })
+export const simd = Cosmos.define({
+  name: 'simd',
+  binary: 'simd',
+  defaultImage: SIMD_DEFAULT_IMAGE,
 })
+
+export type SimdParameters = NonNullable<Parameters<typeof simd>[0]>
