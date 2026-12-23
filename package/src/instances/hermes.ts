@@ -183,11 +183,12 @@ export const hermes = define((parameters: HermesParameters) => {
             );
           };
 
+          const commandSignal = AbortSignal.any([signal, AbortSignal.timeout(commandTimeoutMs)]);
           const child = x(binary, ['--config', configPath, ...args], {
             nodePath: false,
             nodeOptions: {
               stdio: ['ignore', 'pipe', 'pipe'],
-              signal: AbortSignal.any([signal, AbortSignal.timeout(commandTimeoutMs)]),
+              signal: commandSignal,
               killSignal: 'SIGKILL',
             },
           });
@@ -202,10 +203,20 @@ export const hermes = define((parameters: HermesParameters) => {
             }
           }
 
+          let drainTimer: ReturnType<typeof setTimeout> | undefined;
           const proc = child.process;
           const setupExited = proc
             ? new Promise<void>((done) => {
-                proc.once('exit', () => done());
+                proc.once('exit', () => {
+                  done();
+                  if (commandSignal.aborted) {
+                    drainTimer = setTimeout(() => {
+                      proc.stdout?.destroy();
+                      proc.stderr?.destroy();
+                    }, 50);
+                    drainTimer.unref();
+                  }
+                });
                 proc.once('error', () => { if (proc.pid === undefined) done(); });
               })
             : Promise.resolve();
@@ -222,6 +233,7 @@ export const hermes = define((parameters: HermesParameters) => {
               { cause: error },
             );
           } finally {
+            clearTimeout(drainTimer);
             for (const rl of readers) rl.close();
             if (attempt.activeSetup === setupExited) attempt.activeSetup = undefined;
             if (handshakeType && !signal.aborted) {

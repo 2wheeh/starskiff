@@ -160,13 +160,22 @@ describe('Instance.hermes async setup and lifecycle', () => {
     expect(fs.existsSync(homeDir)).toBe(false);
   });
 
-  it('kills a SIGTERM-ignoring setup command on commandTimeoutMs and retries', async () => {
-    const countFile = path.join(makeTempDir('starskiff-h-'), 'n.txt');
+  it('kills a SIGTERM-ignoring setup command on commandTimeoutMs and retries even with inherited helper pipes', async () => {
+    const dir = makeTempDir('starskiff-h-');
+    const countFile = path.join(dir, 'n.txt');
+    const gcPidFile = path.join(dir, 'gc.pid');
     const binary = fakeHermes(`
       if (sub[0] === 'health-check') {
         const n = fs.existsSync(${JSON.stringify(countFile)}) ? Number(fs.readFileSync(${JSON.stringify(countFile)}, 'utf-8')) + 1 : 1;
         fs.writeFileSync(${JSON.stringify(countFile)}, String(n));
-        if (n === 1) { process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); return; }
+        if (n === 1) {
+          const gc = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 10000)'], { detached: true, stdio: ['ignore', process.stdout, process.stderr] });
+          fs.writeFileSync(${JSON.stringify(gcPidFile)}, String(gc.pid));
+          gc.unref();
+          process.on('SIGTERM', () => {});
+          setInterval(() => {}, 1000);
+          return;
+        }
       }
     `);
 
@@ -174,9 +183,17 @@ describe('Instance.hermes async setup and lifecycle', () => {
       { binary, channels: [[chainA, chainB]], mnemonic: 'test', commandTimeoutMs: 500, commandRetries: 1, commandRetryDelayMs: 20 },
       { timeout: 15_000 },
     );
-    await relayer.start();
-    expect(Number(fs.readFileSync(countFile, 'utf-8'))).toBe(2);
-    await relayer.stop();
+    try {
+      const start = Date.now();
+      await relayer.start();
+      expect(Date.now() - start).toBeLessThan(7_000);
+      expect(Number(fs.readFileSync(countFile, 'utf-8'))).toBe(2);
+      await relayer.stop();
+    } finally {
+      if (fs.existsSync(gcPidFile)) {
+        try { process.kill(Number(fs.readFileSync(gcPidFile, 'utf-8')), 'SIGKILL'); } catch {}
+      }
+    }
   });
 
   it('cancels hung SIGTERM-ignoring setup, isolates retries, and does not stall cleanup on helper pipes', async () => {
