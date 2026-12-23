@@ -9,7 +9,7 @@
 - [x] Apply runtime options to every Cosmos genesis and start command
 - [x] Reject node exits before readiness regardless of exit code
 - [x] Preserve startup failures with the active phase, logical command, and a bounded output tail
-- [ ] Make Hermes setup commands asynchronous, cancellable, and bounded by the instance timeout
+- [x] Make Hermes setup commands asynchronous, cancellable, and bounded by the instance timeout
 - [ ] Align Hermes telemetry readiness with its exposed endpoint
 - [ ] Fail early when required TOML keys drift from supported chain layouts
 - [x] Validate `extraValidators` as a finite non-negative integer
