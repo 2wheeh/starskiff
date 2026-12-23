@@ -433,12 +433,15 @@ export function createCosmosBootstrap(input: BootstrapInput): InstanceDefinition
           {
             'api.enable': true,
             'api.address': `tcp://0.0.0.0:${attemptPorts.api}`,
-            'grpc.address': `0.0.0.0:${attemptPorts.grpc}`,
+            ...(portSpecs.grpc === undefined ? {} : { 'grpc.address': `0.0.0.0:${attemptPorts.grpc}` }),
+            ...(portSpecs.grpcWeb === undefined ? {} : { 'grpc-web.address': `0.0.0.0:${attemptPorts.grpcWeb}` }),
             ...(minimumGasPrices === undefined ? {} : { 'minimum-gas-prices': minimumGasPrices }),
             ...appPatches.required,
           },
           binary,
           {
+            // Some chains (e.g. Sei v6.8+) remove the native gRPC/gRPC-Web listeners.
+            'grpc.address': `0.0.0.0:${attemptPorts.grpc}`,
             'minimum-gas-prices': `0${feeDenom}`,
             'grpc-web.address': `0.0.0.0:${attemptPorts.grpcWeb}`,
             ...appPatches.optional,

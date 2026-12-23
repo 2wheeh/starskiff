@@ -19,13 +19,18 @@ describe('typed TOML config patching', () => {
     return file
   }
 
-  const optionalDefaults = { 'grpc-web.address': '0.0.0.0:19091', 'minimum-gas-prices': '0stake' }
+  const optionalDefaults = {
+    'grpc.address': '0.0.0.0:19090',
+    'grpc-web.address': '0.0.0.0:19091',
+    'minimum-gas-prices': '0stake',
+  }
 
-  it('skips absent optional defaults without failing on newer SDK layouts', () => {
+  it('skips absent optional defaults (including removed gRPC sections such as Sei v6.8+) without failing', () => {
     const file = config('[api]\naddress = "tcp://localhost:1317"\n[grpc-web]\nenable = true\n')
-    patchToml(file, { 'api.address': 'tcp://0.0.0.0:11317' }, 'marood', optionalDefaults)
+    patchToml(file, { 'api.address': 'tcp://0.0.0.0:11317' }, 'seid', optionalDefaults)
     const parsed = parse(fs.readFileSync(file, 'utf8')) as any
     expect(parsed.api.address).toBe('tcp://0.0.0.0:11317')
+    expect(parsed.grpc).toBeUndefined()
     expect(parsed['grpc-web']).toEqual({ enable: true })
   })
 
