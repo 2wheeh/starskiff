@@ -735,63 +735,36 @@ describe('createProcess', () => {
   it('strips ANSI and VT control sequences from stdout and stderr', async () => {
     const proc = createProcess('ansi-strip');
     const emitter = mitt<EventTypes>();
-    let stdout = '';
-    let stderr = '';
-    const exited = new Promise<void>((resolve) => {
-      emitter.on('stdout', (message) => { stdout += message; });
-      emitter.on('stderr', (message) => { stderr += message; });
-      emitter.on('exit', () => resolve());
-    });
+    let out = '', err = '';
+    const exited = new Promise<void>((r) => emitter.on('exit', () => r()));
+    emitter.on('stdout', (m) => { out += m; });
+    emitter.on('stderr', (m) => { err += m; });
 
     await proc.start(
       process.execPath,
-      [
-        '-e',
-        'process.stdout.write("\\u001b[32mgreen\\u001b[0m"); process.stderr.write("\\u001b[31mred\\u001b[0m");',
-      ],
-      {
-        emitter,
-        resolver({ resolve }) { resolve(); },
-      },
+      ['-e', 'process.stdout.write("\\u001b[32mok\\u001b[0m"); process.stderr.write("\\u001b[31merr\\u001b[0m");'],
+      { emitter, resolver({ resolve }) { resolve(); } },
     );
     await exited;
-
-    expect(stdout).toBe('green');
-    expect(stderr).toBe('red');
+    expect([out, err]).toEqual(['ok', 'err']);
   });
 
   it('resolves stop() on child exit even when a grandchild inherits stdio pipes', async () => {
     const proc = createProcess('grandchild-stdio', { killGracePeriod: 200 });
     const emitter = mitt<EventTypes>();
-    let grandchildPid: number | undefined;
+    let gcPid: number | undefined;
 
     await proc.start(
       process.execPath,
-      [
-        '-e',
-        `
-        const { spawn } = require('node:child_process');
-        const gc = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 5000)'], {
-          detached: true,
-          stdio: ['ignore', process.stdout, process.stderr],
-        });
-        process.stdout.write('GC_PID=' + gc.pid + '\\n');
-        gc.unref();
-        setInterval(() => {}, 1000);
-        `,
-      ],
+      ['-e', `const gc = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 5000)'], { detached: true, stdio: ['ignore', process.stdout, process.stderr] }); process.stdout.write('PID=' + gc.pid + '\\n'); gc.unref(); setInterval(() => {}, 1000);`],
       {
         emitter,
         resolver({ resolve }) {
-          const onStdout = (message: string) => {
-            const match = message.match(/GC_PID=(\d+)/);
-            if (match) {
-              grandchildPid = Number(match[1]);
-              emitter.off('stdout', onStdout);
-              resolve();
-            }
+          const onOut = (m: string) => {
+            const match = m.match(/PID=(\d+)/);
+            if (match) { gcPid = Number(match[1]); emitter.off('stdout', onOut); resolve(); }
           };
-          emitter.on('stdout', onStdout);
+          emitter.on('stdout', onOut);
         },
       },
     );
@@ -799,13 +772,9 @@ describe('createProcess', () => {
     try {
       const start = Date.now();
       await proc.stop();
-      // Should return promptly on direct child exit rather than stalling for
-      // the grandchild's 5s sleep while stdio pipes remain open.
       expect(Date.now() - start).toBeLessThan(1500);
     } finally {
-      if (grandchildPid) {
-        try { process.kill(grandchildPid, 'SIGKILL'); } catch {}
-      }
+      if (gcPid) { try { process.kill(gcPid, 'SIGKILL'); } catch {} }
     }
   });
 });

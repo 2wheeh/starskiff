@@ -61,6 +61,11 @@ function tailSummary(text: string): string {
   return text.trim().split('\n').slice(-3).join(' | ');
 }
 
+function hasToken(text: string, token: string): boolean {
+  const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![A-Za-z0-9_-])${escaped}(?![A-Za-z0-9_-])`).test(text);
+}
+
 function parseGasPrice(gasPrice: string): number {
   const trimmed = gasPrice.trim();
   const value = Number(trimmed);
@@ -197,12 +202,18 @@ export const hermes = define((parameters: HermesParameters) => {
             }
           }
 
-          const runPromise = Promise.resolve(child);
-          attempt.activeSetup = runPromise;
+          const proc = child.process;
+          const setupExited = proc
+            ? new Promise<void>((done) => {
+                proc.once('exit', () => done());
+                proc.once('error', () => { if (proc.pid === undefined) done(); });
+              })
+            : Promise.resolve();
+          attempt.activeSetup = setupExited;
 
           let result: Output;
           try {
-            result = await runPromise;
+            result = await child;
           } catch (error) {
             checkActive();
             const detail = error instanceof Error ? error.message : String(error);
@@ -212,7 +223,7 @@ export const hermes = define((parameters: HermesParameters) => {
             );
           } finally {
             for (const rl of readers) rl.close();
-            if (attempt.activeSetup === runPromise) attempt.activeSetup = undefined;
+            if (attempt.activeSetup === setupExited) attempt.activeSetup = undefined;
             if (handshakeType && !signal.aborted) {
               log(
                 `summary: ${handshakeType} handshake ` +
@@ -269,7 +280,7 @@ export const hermes = define((parameters: HermesParameters) => {
             const out = await run(listArgs, 0);
             for (const candidate of extractMatches(out, pattern).reverse()) {
               const details = await run(endArgs(candidate), 0);
-              if (/STATE_OPEN|\bOpen\b|\bOPEN\b/.test(details) && identifiers.every((id) => details.includes(id))) {
+              if (/STATE_OPEN|\bOpen\b|\bOPEN\b/.test(details) && identifiers.every((id) => hasToken(details, id))) {
                 return candidate;
               }
             }
