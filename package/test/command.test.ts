@@ -1,7 +1,7 @@
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { commandErrorMessage, createCommandRunner } from '../src/command.js'
+import { commandErrorMessage, createCommandRunner } from '../src/runtime/command.js'
 
 function localRunner(signal: AbortSignal) {
   return createCommandRunner({

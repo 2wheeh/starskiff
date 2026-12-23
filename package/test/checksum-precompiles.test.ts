@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toChecksumAddress } from '../src/utils.js';
-import { normalizeActiveStaticPrecompiles } from '../src/cosmos.js';
-import { MAROO_DEFAULT_PRECOMPILES } from '../src/index.js';
+import { normalizeActiveStaticPrecompiles } from '../src/evm/precompiles.js';
+import { Instance } from '../src/index.js';
 
 /**
  * Pins the P0 fix: stored `active_static_precompiles` are EIP-55 checksummed
@@ -68,7 +68,7 @@ describe('normalizeActiveStaticPrecompiles', () => {
   });
 
   it('the maroo default precompile set stays casing-correct and Go-sorted after normalization', () => {
-    const result = normalizeActiveStaticPrecompiles(MAROO_DEFAULT_PRECOMPILES);
+    const result = normalizeActiveStaticPrecompiles(Instance.marood.defaultPrecompiles);
 
     expect(result).toContain('0x100000000000000000000000000000000000000A');
     expect(result).toContain('0x100000000000000000000000000000000000000b');

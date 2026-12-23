@@ -18,13 +18,6 @@ const simd = Instance.simd({
   denom: 'stake',
   extraValidators: 1,
   accounts: [{ mnemonic: TEST_MNEMONIC, coins: '1000000000stake', name: 'alice' }],
-  // Non-default ports to avoid clashing with the integration global-setup simd.
-  rpcPort: 26667,
-  grpcPort: 9099,
-  apiPort: 1327,
-  p2pPort: 26666,
-  grpcWebPort: 9098,
-  pprofPort: 6069,
 });
 
 type ValidatorsResponse = {

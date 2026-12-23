@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { createPublicClient, createWalletClient, http, parseEther, parseAbi } from 'viem'
 import { mnemonicToAccount } from 'viem/accounts'
 import { marooTestnet } from 'viem/chains'
-import { Instance, MAROO_NETWORKS, findFreePorts } from '../src/index.js'
+import { Instance } from '../src/index.js'
 
 /**
  * Boots dedicated marood instances (no shared global-setup) and verifies the
@@ -24,12 +24,12 @@ const privacyZkArtifacts = process.env.MAROO_PRIVACY_ZK_ARTIFACT_DIR
   ? { directory: process.env.MAROO_PRIVACY_ZK_ARTIFACT_DIR }
   : undefined
 
-async function testPorts(offset: number) {
-  if (!process.env.MAROO_TEST_PORT_BASE) return findFreePorts({ evm: true })
+function testPorts(offset: number) {
+  if (!process.env.MAROO_TEST_PORT_BASE) return undefined
   const base = Number(process.env.MAROO_TEST_PORT_BASE) + offset
   return {
-    rpcPort: base, grpcPort: base + 1, apiPort: base + 2,
-    p2pPort: base + 3, grpcWebPort: base + 4, pprofPort: base + 5, evmPort: base + 6,
+    rpc: base, grpc: base + 1, api: base + 2,
+    p2p: base + 3, grpcWeb: base + 4, pprof: base + 5, evm: base + 6,
   }
 }
 
@@ -43,7 +43,7 @@ const bob = mnemonicToAccount(TEST_MNEMONIC, { addressIndex: 1 })
 const aliceBech32 = 'maroo1npvwllfr9dqr8erajqqr6s0vxnk2ak55fg67c4'
 
 describe.skipIf(!hasSource || !process.env.MAROO_PRIVACY_GENESIS)('marood testnet preset (viem marooTestnet)', () => {
-  const { bondDenom, feeDenom } = MAROO_NETWORKS.testnet
+  const { bondDenom, feeDenom } = Instance.marood.networks.testnet
 
   let instance: ReturnType<typeof Instance.marood>
   let publicClient: ReturnType<typeof createPublicClient>
@@ -55,7 +55,7 @@ describe.skipIf(!hasSource || !process.env.MAROO_PRIVACY_GENESIS)('marood testne
       privacyGenesis: process.env.MAROO_PRIVACY_GENESIS!,
       privacyZkArtifacts,
       policyAdmin: aliceBech32,
-      ...(await testPorts(0)),
+      ports: testPorts(0),
       accounts: [
         // coins must be alphabetically sorted: atmaroo < atokrw
         {
@@ -177,7 +177,7 @@ describe.skipIf(!hasSource || !process.env.MAROO_PRIVACY_GENESIS)('marood testne
 })
 
 describe.skipIf(!hasSource || !process.env.MAROO_MAINNET_PRIVACY_GENESIS)('marood mainnet preset', () => {
-  const { chainId, evmChainId, bondDenom, feeDenom } = MAROO_NETWORKS.mainnet
+  const { chainId, evmChainId, bondDenom, feeDenom } = Instance.marood.networks.mainnet
 
   let instance: ReturnType<typeof Instance.marood>
 
@@ -187,7 +187,7 @@ describe.skipIf(!hasSource || !process.env.MAROO_MAINNET_PRIVACY_GENESIS)('maroo
       privacyGenesis: process.env.MAROO_MAINNET_PRIVACY_GENESIS!,
       privacyZkArtifacts,
       network: 'mainnet',
-      ...(await testPorts(10)),
+      ports: testPorts(10),
       accounts: [
         // coins must be alphabetically sorted: amaroo < aokrw
         {

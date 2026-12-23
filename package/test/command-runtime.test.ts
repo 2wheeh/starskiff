@@ -6,7 +6,7 @@ const { xMock } = vi.hoisted(() => ({
 
 vi.mock('tinyexec', () => ({ x: xMock }))
 
-import { createCommandRunner } from '../src/command.js'
+import { createCommandRunner } from '../src/runtime/command.js'
 
 describe('container command runner environment', () => {
   beforeEach(() => {

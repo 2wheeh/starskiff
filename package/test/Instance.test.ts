@@ -1,7 +1,7 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import mitt from 'mitt';
-import * as Instance from '../src/Instance.js';
-import { createProcess, type EventTypes } from '../src/process.js';
+import * as Instance from '../src/instance/index.js';
+import { createProcess, type EventTypes } from '../src/runtime/process.js';
 
 /** Creates a fake instance that resolves start/stop via callbacks. */
 function fakeInstance(options?: { startDelay?: number; stopDelay?: number }) {
@@ -682,5 +682,27 @@ describe('createProcess', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('resolves stop() immediately after a child terminates via signal', async () => {
+    const proc = createProcess('signal-terminated', { killGracePeriod: 50 });
+    const emitter = mitt<EventTypes>();
+    const exited = new Promise<void>((resolve) => {
+      emitter.on('exit', () => resolve());
+    });
+
+    await proc.start(
+      process.execPath,
+      ['-e', 'setTimeout(() => process.kill(process.pid, "SIGTERM"), 10)'],
+      {
+        emitter,
+        resolver({ resolve }) { resolve(); },
+      },
+    );
+    await exited;
+
+    const start = Date.now();
+    await proc.stop();
+    expect(Date.now() - start).toBeLessThan(500);
   });
 });

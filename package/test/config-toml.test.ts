@@ -1,13 +1,13 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { patchToml } from '../src/cosmos.js'
+import { parse } from 'smol-toml'
+import { afterEach, describe, expect, it } from 'vitest'
+import { patchToml } from '../src/cosmos/toml.js'
 
-describe('SDK config compatibility', () => {
+describe('typed TOML config patching', () => {
   const directories: string[] = []
   afterEach(() => {
-    vi.restoreAllMocks()
     for (const directory of directories.splice(0)) fs.rmSync(directory, { recursive: true, force: true })
   })
 
@@ -21,37 +21,66 @@ describe('SDK config compatibility', () => {
 
   const optionalDefaults = { 'grpc-web.address': '0.0.0.0:19091', 'minimum-gas-prices': '0stake' }
 
-  it('uses the API listener without warnings for SDKs without a separate gRPC-Web address', () => {
+  it('skips absent optional defaults without failing on newer SDK layouts', () => {
     const file = config('[api]\naddress = "tcp://localhost:1317"\n[grpc-web]\nenable = true\n')
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     patchToml(file, { 'api.address': 'tcp://0.0.0.0:11317' }, 'marood', optionalDefaults)
-    expect(fs.readFileSync(file, 'utf8')).toBe('[api]\naddress = "tcp://0.0.0.0:11317"\n[grpc-web]\nenable = true\n')
-    expect(warn).not.toHaveBeenCalled()
+    const parsed = parse(fs.readFileSync(file, 'utf8')) as any
+    expect(parsed.api.address).toBe('tcp://0.0.0.0:11317')
+    expect(parsed['grpc-web']).toEqual({ enable: true })
   })
 
-  it('still patches a legacy separate listener and lets explicit values override the default', () => {
+  it('patches present optional defaults and lets required values override them', () => {
     const file = config('[grpc-web]\naddress = "localhost:9091"\n')
     patchToml(file, {}, 'legacy', optionalDefaults)
-    expect(fs.readFileSync(file, 'utf8')).toContain('address = "0.0.0.0:19091"')
+    expect((parse(fs.readFileSync(file, 'utf8')) as any)['grpc-web'].address).toBe('0.0.0.0:19091')
+
     patchToml(file, { 'grpc-web.address': '127.0.0.1:29091' }, 'legacy', optionalDefaults)
-    expect(fs.readFileSync(file, 'utf8')).toContain('address = "127.0.0.1:29091"')
+    expect((parse(fs.readFileSync(file, 'utf8')) as any)['grpc-web'].address).toBe('127.0.0.1:29091')
   })
 
-  it('still warns for missing required keys, including explicit gRPC-Web overrides', () => {
+  it('fails fast when required keys are missing (including drifted layouts or typos)', () => {
     const file = config('[grpc-web]\nenable = true\n')
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    patchToml(file, { 'api.address': 'tcp://localhost:1317', 'grpc-web.address': 'localhost:9091' }, 'marood', optionalDefaults)
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('no matching key for api.address, grpc-web.address'))
+    expect(() =>
+      patchToml(
+        file,
+        { 'api.address': 'tcp://localhost:1317', 'grpc-web.address': 'localhost:9091' },
+        'marood',
+        optionalDefaults,
+      ),
+    ).toThrow(/missing TOML key\(s\): api\.address, grpc-web\.address/)
   })
 
-  it('patches gas prices when supported and warns for unsupported explicit overrides', () => {
-    const legacy = config('minimum-gas-prices = "1stake"\n')
-    patchToml(legacy, {}, 'legacy', optionalDefaults)
-    expect(fs.readFileSync(legacy, 'utf8')).toContain('minimum-gas-prices = "0stake"')
+  it('serializes numbers, booleans, strings, arrays, nested sections, and 64-bit integers cleanly', () => {
+    const file = config([
+      'mode = "full"',
+      'max_int = 9223372036854775807',
+      '[evm]',
+      'http_enabled = false',
+      'http_port = 8545',
+      '[json-rpc]',
+      'api = ["eth", "net"]',
+      '[telemetry.prometheus]',
+      'enabled = false',
+    ].join('\n'))
 
-    const xpla = config('[api]\nenable = true\n')
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    patchToml(xpla, { 'minimum-gas-prices': '1axpla' }, 'xplad', optionalDefaults)
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('no matching key for minimum-gas-prices'))
+    patchToml(file, {
+      mode: 'validator',
+      'evm.http_enabled': true,
+      'evm.http_port': 18545,
+      'json-rpc.api': ['eth', 'net', 'web3', 'debug'],
+      'telemetry.prometheus.enabled': true,
+    }, 'seid')
+
+    const raw = fs.readFileSync(file, 'utf8')
+    expect(raw).toContain('http_port = 18545')
+    expect(raw).toContain('max_int = 9223372036854775807')
+
+    const parsed = parse(raw, { integersAsBigInt: 'asNeeded' }) as any
+    expect(parsed.mode).toBe('validator')
+    expect(parsed.max_int).toBe(9223372036854775807n)
+    expect(parsed.evm.http_enabled).toBe(true)
+    expect(parsed.evm.http_port).toBe(18545)
+    expect(parsed['json-rpc'].api).toEqual(['eth', 'net', 'web3', 'debug'])
+    expect(parsed.telemetry.prometheus.enabled).toBe(true)
   })
 })

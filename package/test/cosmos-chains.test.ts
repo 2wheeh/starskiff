@@ -3,7 +3,7 @@ import { DirectSecp256k1HdWallet } from '@cosmjs/proto-signing'
 import { stringToPath } from '@cosmjs/crypto'
 import { createPublicClient, http } from 'viem'
 import { mnemonicToAccount } from 'viem/accounts'
-import { Instance, findFreePorts, testAccounts, type CosmosInstance, type InstanceSource } from '../src/index.js'
+import { Instance, testAccounts, type Cosmos, type InstanceSource } from '../src/index.js'
 
 const mnemonic = testAccounts[0].mnemonic
 const funded = '1000000000000'
@@ -23,7 +23,7 @@ const chains = [
 
 for (const chain of chains) {
   describe(chain.name, () => {
-    let instance: CosmosInstance & { evmUrl?: string }
+    let instance: Cosmos.Instance & { evmUrl?: string }
     let address: string
 
     beforeAll(async () => {
@@ -32,7 +32,6 @@ for (const chain of chains) {
       })
       address = (await wallet.getAccounts())[0].address
       instance = chain.create({
-        ...await findFreePorts({ evm: true }),
         accounts: [{ mnemonic, coins: `${funded}${chain.denom}`, name: 'alice' }],
       }, { timeout: 300_000 })
       await instance.start()
@@ -94,9 +93,10 @@ for (const chain of chains) {
     }
 
     it('stops and releases its RPC port', async () => {
+      const rpcUrl = instance.rpcUrl
       await instance.stop()
       expect(instance.status).toBe('stopped')
-      await expect(fetch(`${instance.rpcUrl}/status`, { signal: AbortSignal.timeout(2_000) })).rejects.toThrow()
+      await expect(fetch(`${rpcUrl}/status`, { signal: AbortSignal.timeout(2_000) })).rejects.toThrow()
     })
   })
 }

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPublicClient, http } from 'viem';
-import { Instance, findFreePorts, MANTRA_DEFAULT_IMAGE, MANTRA_DEFAULT_PRECOMPILES } from '../src/index.js';
+import { Instance } from '../src/index.js';
 
 /**
  * Boots mantra from the official MANTRA image — the default runtime. Verifies
@@ -18,7 +18,6 @@ let instance: ReturnType<typeof Instance.mantra>;
 
 beforeAll(async () => {
   instance = Instance.mantra({
-    ...(await findFreePorts({ evm: true })),
     accounts: [
       { mnemonic: TEST_MNEMONIC, coins: '1000000000000000000000amantra', name: 'alice' },
     ],
@@ -33,7 +32,7 @@ afterAll(async () => {
 
 describe('mantra (container runtime)', () => {
   it('defaults to the official MANTRA image', () => {
-    expect(MANTRA_DEFAULT_IMAGE).toMatch(/^ghcr\.io\/mantra-chain\/mantrachain@sha256:/);
+    expect(Instance.mantra.defaultImage).toMatch(/^ghcr\.io\/mantra-chain\/mantrachain@sha256:/);
   });
 
   it('produces blocks and serves Cosmos RPC on the published port', async () => {
@@ -63,6 +62,6 @@ describe('mantra (container runtime)', () => {
     const res = await fetch(`${instance.apiUrl}/cosmos/evm/vm/v1/params`);
     expect(res.ok).toBe(true);
     const data = (await res.json()) as { params: { active_static_precompiles: string[] } };
-    expect(data.params.active_static_precompiles).toEqual([...MANTRA_DEFAULT_PRECOMPILES]);
+    expect(data.params.active_static_precompiles).toEqual([...Instance.mantra.defaultPrecompiles]);
   });
 });
