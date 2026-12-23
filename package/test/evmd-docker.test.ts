@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPublicClient, http } from 'viem';
-import { Instance, findFreePorts, EVMD_DEFAULT_IMAGE } from '../src/index.js';
+import { Instance } from '../src/index.js';
 
 /**
  * Boots evmd from the container image starskiff publishes (EVMD_DEFAULT_IMAGE)
@@ -20,7 +20,6 @@ let instance: ReturnType<typeof Instance.evmd>;
 
 beforeAll(async () => {
   instance = Instance.evmd({
-    ...(await findFreePorts({ evm: true })),
     accounts: [
       { mnemonic: TEST_MNEMONIC, coins: '100000000000000000000000000atest', name: 'alice' },
     ],
@@ -44,7 +43,7 @@ async function ethRpc(method: string, params: unknown[] = []) {
 
 describe('evmd (container runtime, published image)', () => {
   it('defaults to the starskiff-published evmd image', () => {
-    expect(EVMD_DEFAULT_IMAGE).toMatch(/^ghcr\.io\/2wheeh\/starskiff\/evmd[:@]/);
+    expect(Instance.evmd.defaultImage).toMatch(/^ghcr\.io\/2wheeh\/starskiff\/evmd[:@]/);
   });
 
   it('produces blocks on the published Cosmos RPC port', async () => {

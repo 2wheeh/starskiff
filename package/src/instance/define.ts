@@ -1,111 +1,13 @@
-import mitt, { type Emitter, type Handler } from 'mitt'
-import type { EventTypes } from './process.js'
-
-export { simd } from './instances/simd.js'
-export { wasmd } from './instances/wasmd.js'
-export { gaiad } from './instances/gaiad.js'
-export { mantra } from './instances/mantra.js'
-export { xplad } from './instances/xplad.js'
-export { xrplevm } from './instances/xrplevm.js'
-export { evmd } from './instances/evmd.js'
-export { marood } from './instances/marood.js'
-export { hermes } from './instances/hermes.js'
-export { provenanced } from './instances/provenanced.js'
-export { cronosd } from './instances/cronosd.js'
-export { dydxprotocold } from './instances/dydxprotocold.js'
-export { seid } from './instances/seid.js'
-export { thornode } from './instances/thornode.js'
-
-export type InstanceStatus =
-  | 'idle'
-  | 'starting'
-  | 'started'
-  | 'stopping'
-  | 'stopped'
-  | 'restarting'
-
-/** A managed instance with lifecycle control and event emitting. */
-export type Instance = {
-  /** Host the instance is running on. */
-  host: string
-  /** Name of the instance (e.g. "simd"). */
-  name: string
-  /** RPC port the instance is listening on. */
-  port: number
-  /** Current lifecycle status. */
-  status: InstanceStatus
-  /** In-memory message buffer for debugging. */
-  messages: {
-    /** Clear all buffered messages. */
-    clear(): void
-    /** Get all buffered messages. */
-    get(): string[]
-  }
-  /** Start the instance. */
-  start(): Promise<void>
-  /** Stop the instance and clean up resources. */
-  stop(): Promise<void>
-  /** Stop then start the instance. */
-  restart(): Promise<void>
-  /** Subscribe to instance events (message, stdout, stderr, listening, exit). */
-  on: Emitter<EventTypes>['on']
-  /** Unsubscribe from instance events. */
-  off: Emitter<EventTypes>['off']
-  /** Stop the instance when leaving an `await using` scope. */
-  [Symbol.asyncDispose](): Promise<void>
-}
-
-export type InstanceOptions = {
-  /** Number of messages to store in-memory. @default 20 */
-  messageBuffer?: number
-  /** Timeout (in milliseconds) for starting and stopping. @default 60_000 */
-  timeout?: number
-}
-
-export type InstanceStartOptions = {
-  port?: number | undefined
-}
-
-export type InstanceStartContext = {
-  emitter: Emitter<EventTypes>
-  /** Aborted when the managed start operation times out. */
-  signal: AbortSignal
-  /** Record the active startup phase for actionable failure diagnostics. */
-  setStartDiagnostics(diagnostics: InstanceStartDiagnostics): void
-  setEndpoint?(endpoint: { host?: string; port?: number }): void
-  status: InstanceStatus
-}
-
-export type InstanceStartDiagnostics = {
-  /** Human-readable startup phase, such as `init` or `readiness`. */
-  phase: string
-  /** Logical command, excluding runtime wrappers and injected environment. */
-  command?: string
-}
-
-export type InstanceStopContext = {
-  emitter: Emitter<EventTypes>
-  status: InstanceStatus
-}
-
-/** Values supplied by an instance definition before lifecycle management is applied. */
-export type InstanceDefinition = {
-  name: string
-  host: string
-  port: number
-  start(options: InstanceStartOptions, context: InstanceStartContext): Promise<void>
-  stop(context: InstanceStopContext): Promise<void>
-}
-
-/** Callable returned by {@link define}. */
-export type InstanceFactory<
-  P,
-  R extends InstanceDefinition = InstanceDefinition,
-> = (
-  ...args: undefined extends P
-    ? [parameters?: P, options?: InstanceOptions]
-    : [parameters: P, options?: InstanceOptions]
-) => Omit<R, keyof Instance> & Instance
+import mitt, { type Handler } from 'mitt'
+import type { EventTypes } from '../runtime/process.js'
+import type {
+  Instance,
+  InstanceDefinition,
+  InstanceFactory,
+  InstanceOptions,
+  InstanceStartDiagnostics,
+  InstanceStatus,
+} from './types.js'
 
 const DIAGNOSTIC_OUTPUT_LIMIT = 64 * 1024
 const DIAGNOSTIC_LINE_LIMIT = 50
@@ -139,28 +41,10 @@ function startError(
 }
 
 /**
- * Creates an instance definition.
+ * Creates a low-level process instance definition with managed lifecycle
+ * (`start`, `stop`, `restart`, timeouts, event buffering, `Symbol.asyncDispose`).
  *
- * Takes a definition function that returns the instance's name, host, port,
- * and start/stop implementations. The returned callable always treats its
- * first argument as definition parameters and its second as lifecycle
- * options. For a parameterless definition, pass `undefined` before options.
- *
- * @example
- * ```ts
- * const simd = Instance.define((params?: { chainId?: string }) => ({
- *   name: 'simd',
- *   host: 'localhost',
- *   port: 26657,
- *   chainId: params?.chainId ?? 'test-1',
- *   async start(opts, ctx) { ... },
- *   async stop(ctx) { ... },
- * }))
- *
- * const instance = simd({ chainId: 'test-1' }, { timeout: 30_000 })
- * instance.chainId // string — extra field preserved
- * await instance.start()
- * ```
+ * For Cosmos SDK chains, use `Cosmos.define(...)` instead.
  */
 export function define<P = undefined, R extends InstanceDefinition = InstanceDefinition>(
   fn: (parameters: P) => R,
@@ -197,10 +81,26 @@ export function define<P = undefined, R extends InstanceDefinition = InstanceDef
       if (status === 'starting') status = 'started'
     }
     const onExit = () => {
-      // A managed stop owns the transition to `stopped` after all cleanup is
-      // complete. Exit events only represent an unexpected running-process
-      // exit; changing state while `stopping` would reopen start too early.
-      if (status === 'started') status = 'stopped'
+      if (status !== 'started') return
+      // An unexpected process exit still requires full resource teardown (temp
+      // home, port reservations, Docker container, lifecycle subscriptions).
+      // Keep status in `stopping` until stop() settles so a retry cannot race
+      // with cleanup or duplicate emitter listeners.
+      status = 'stopping'
+      stopCleanupOperation = Promise.resolve()
+        .then(() => stop({ emitter, status: self.status }))
+        .then(
+          () => {
+            status = 'stopped'
+            clearRuntimeState()
+          },
+          () => {
+            status = 'stopping'
+          },
+        )
+        .finally(() => {
+          stopCleanupOperation = undefined
+        })
     }
 
     const subscribe = () => {
@@ -288,9 +188,6 @@ export function define<P = undefined, R extends InstanceDefinition = InstanceDef
               throw enriched
             }
 
-            // A timed-out start is not retryable until its teardown finishes.
-            // Keeping the instance in `stopping` prevents an old child from
-            // racing with a new start and overwriting shared runtime state.
             status = 'stopping'
             stopCleanupOperation = Promise.resolve()
               .then(() => stop({ emitter, status: self.status }))
@@ -300,8 +197,6 @@ export function define<P = undefined, R extends InstanceDefinition = InstanceDef
                   clearRuntimeState()
                 },
                 () => {
-                  // Startup never completed, so keep new starts blocked. A
-                  // later stop() can retry teardown from this state.
                   status = 'stopping'
                 },
               )
@@ -322,7 +217,17 @@ export function define<P = undefined, R extends InstanceDefinition = InstanceDef
       async stop(): Promise<void> {
         if (status === 'stopping' && stopOperation) return stopOperation
         if (status === 'stopping' && stopCleanupOperation) {
-          await stopCleanupOperation
+          let joinTimer: ReturnType<typeof setTimeout> | undefined
+          const joinTimeout = new Promise<never>((_, reject) => {
+            joinTimer = setTimeout(() => {
+              reject(new Error(`Instance "${name}" failed to stop in time.`))
+            }, timeout)
+          })
+          try {
+            await Promise.race([stopCleanupOperation, joinTimeout])
+          } finally {
+            if (joinTimer) clearTimeout(joinTimer)
+          }
           const settledStatus = status as InstanceStatus
           if (settledStatus === 'idle' || settledStatus === 'stopped') return
           return self.stop()
@@ -349,8 +254,6 @@ export function define<P = undefined, R extends InstanceDefinition = InstanceDef
             if (!timedOut) {
               status = 'started'
             } else {
-              // Keep `stopping` until the original teardown settles. A stop
-              // timeout must not make a still-running instance restartable.
               stopCleanupOperation = rawStop
                 .then(() => {
                   status = 'stopped'

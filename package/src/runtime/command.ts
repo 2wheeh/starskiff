@@ -6,10 +6,7 @@ import {
   runArgs as dockerRunArgs,
   startArgs as dockerStartArgs,
 } from './docker.js'
-import {
-  applyRuntimeEnvironment,
-  type RuntimeOptions,
-} from './runtime.js'
+import { applyRuntimeEnvironment, type RuntimeOptions } from './types.js'
 import { createProcess, type ProcessStartOptions } from './process.js'
 
 type CommandRunnerOptions = {
@@ -54,17 +51,7 @@ export function commandErrorMessage(error: unknown): string {
 }
 
 export function createCommandRunner(options: CommandRunnerOptions): CommandRunner {
-  const {
-    binary,
-    containerName,
-    runtime,
-    image,
-    name,
-    signal,
-  } = options
-  // Runtime environment belongs to the chain process. For Docker, it is
-  // encoded in `docker run` arguments below; applying it to the host Docker
-  // client could alter DOCKER_HOST, DOCKER_CONFIG, PATH, or similar controls.
+  const { binary, containerName, runtime, image, name, signal } = options
   const processEnvironment = image
     ? process.env
     : applyRuntimeEnvironment(process.env, runtime)

@@ -2,14 +2,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import {
-  patchMaroodGenesis,
-  MAROO_NETWORKS,
-  MAROO_PREINSTALLS,
-  MAROO_DEFAULT_PRECOMPILES,
-  MAROO_DEFAULT_PCL_ENTRYPOINTS,
-  type Genesis,
-} from '../src/index.js';
+import { Instance, type Cosmos } from '../src/index.js';
+import { applyGenesisPatch } from '../src/cosmos/genesis.js';
+import { patchMaroodGenesis } from '../src/instances/marood.js';
+
+const MAROO_NETWORKS = Instance.marood.networks;
+const MAROO_PREINSTALLS = Instance.marood.preinstalls;
+const MAROO_DEFAULT_PRECOMPILES = Instance.marood.defaultPrecompiles;
+const MAROO_DEFAULT_PCL_ENTRYPOINTS = Instance.marood.defaultPclEntrypoints;
 
 import { marooFixtures } from './fixtures/maroo/index.js';
 
@@ -37,7 +37,7 @@ const MAROO_EAS_INDEXER_CONTRACT = 'maroo1zqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqg6dp7qp
 /** Unit tests for `patchMaroodGenesis` — see marood.ts for the rationale. */
 
 /** Bare-`marood init`-shaped genesis: every touched module present but unseeded. */
-function fixtureGenesis(): Genesis {
+function fixtureGenesis(): Cosmos.Genesis {
   return {
     app_state: {
       gov: { params: { min_deposit: [{ denom: 'aatom' }] } },
@@ -116,7 +116,7 @@ describe('patchMaroodGenesis', () => {
   });
 
   it('leaves absent modules untouched without crashing or creating keys', () => {
-    const genesis: Genesis = { app_state: {} };
+    const genesis: Cosmos.Genesis = { app_state: {} };
     const result = patchMaroodGenesis(genesis, {
       preset: MAROO_NETWORKS.testnet, privacyGenesis,
       preinstalls: MAROO_PREINSTALLS,
@@ -127,16 +127,15 @@ describe('patchMaroodGenesis', () => {
     }
   });
 
-  it('runs the caller patchGenesis last, able to override seeded values', () => {
-    const result = patchMaroodGenesis(fixtureGenesis(), {
+  it('lets a subsequent user patch override seeded values', () => {
+    const seeded = patchMaroodGenesis(fixtureGenesis(), {
       preset: MAROO_NETWORKS.testnet, privacyGenesis,
       preinstalls: MAROO_PREINSTALLS,
-      patchGenesis: (genesis) => {
-        (genesis.app_state as any).okrw.params.mint_denom = 'custom_denom';
-        return genesis;
-      },
     });
-    expect((result.app_state as any).okrw.params.mint_denom).toBe('custom_denom');
+    const result = applyGenesisPatch(seeded, (genesis) => {
+      genesis.app_state.okrw!.params.mint_denom = 'custom_denom';
+    });
+    expect(result.app_state.okrw!.params.mint_denom).toBe('custom_denom');
   });
 
   it('overrides the default pcl entrypoints when provided', () => {
@@ -189,16 +188,15 @@ describe('Privacy policy ownership', () => {
     ]);
   });
 
-  it('lets the caller override Privacy ownership after synchronization', () => {
-    const result = patchMaroodGenesis(policyFixture(), {
+  it('lets a subsequent user patch override Privacy ownership after synchronization', () => {
+    const seeded = patchMaroodGenesis(policyFixture(), {
       preset: MAROO_NETWORKS.testnet, privacyGenesis, preinstalls: [], policyAdmin,
-      patchGenesis: (genesis) => {
-        expect((genesis.app_state as any).pcl.contract_policies[0].config.admin).toBe(policyAdmin);
-        (genesis.app_state as any).pcl.contract_policies[0].config.admin = 'custom-admin';
-        return genesis;
-      },
     });
-    expect((result.app_state as any).pcl.contract_policies[0].config.admin).toBe('custom-admin');
+    const result = applyGenesisPatch(seeded, (genesis) => {
+      expect(genesis.app_state.pcl!.contract_policies[0].config.admin).toBe(policyAdmin);
+      genesis.app_state.pcl!.contract_policies[0].config.admin = 'custom-admin';
+    });
+    expect(result.app_state.pcl!.contract_policies[0].config.admin).toBe('custom-admin');
   });
 });
 

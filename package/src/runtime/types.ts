@@ -28,3 +28,31 @@ export function applyRuntimeEnvironment(
   Object.assign(environment, runtime.environment)
   return environment
 }
+
+/** Merges multiple RuntimeOptions objects in registration order. */
+export function mergeRuntimeOptions(
+  list: readonly (RuntimeOptions | undefined)[],
+): RuntimeOptions | undefined {
+  const defined = list.filter((item): item is RuntimeOptions => item !== undefined)
+  if (defined.length === 0) return undefined
+
+  const environment: Record<string, string> = {}
+  const unset = new Set<string>()
+  const mounts: NonNullable<RuntimeOptions['mounts']>[number][] = []
+  let hasEnv = false
+
+  for (const item of defined) {
+    for (const name of item.unsetEnvironment ?? []) unset.add(name)
+    if (item.environment) {
+      hasEnv = true
+      Object.assign(environment, item.environment)
+    }
+    if (item.mounts) mounts.push(...item.mounts)
+  }
+
+  return {
+    environment: hasEnv ? environment : undefined,
+    unsetEnvironment: unset.size > 0 ? [...unset] : undefined,
+    mounts: mounts.length > 0 ? mounts : undefined,
+  }
+}

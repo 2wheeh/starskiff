@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPublicClient, http } from 'viem';
-import { Instance, findFreePorts, XPLA_DEFAULT_IMAGE, XPLA_DEFAULT_PRECOMPILES } from '../src/index.js';
+import { Instance } from '../src/index.js';
 
 /**
  * Boots xplad from its official container image — the default runtime for
@@ -17,7 +17,6 @@ let instance: ReturnType<typeof Instance.xplad>;
 
 beforeAll(async () => {
   instance = Instance.xplad({
-    ...(await findFreePorts({ evm: true })),
     accounts: [
       { mnemonic: TEST_MNEMONIC, coins: '1000000000000000000000axpla', name: 'alice' },
     ],
@@ -32,7 +31,7 @@ afterAll(async () => {
 
 describe('xplad (container runtime)', () => {
   it('defaults to the official XPLA image', () => {
-    expect(XPLA_DEFAULT_IMAGE).toMatch(/^ghcr\.io\/xpladev\/xpla:/);
+    expect(Instance.xplad.defaultImage).toMatch(/^ghcr\.io\/xpladev\/xpla:/);
   });
 
   it('produces blocks and serves Cosmos RPC on the published port', async () => {
@@ -68,6 +67,6 @@ describe('xplad (container runtime)', () => {
     const res = await fetch(`${instance.apiUrl}/cosmos/evm/vm/v1/params`);
     expect(res.ok).toBe(true);
     const data = (await res.json()) as { params: { active_static_precompiles: string[] } };
-    expect(data.params.active_static_precompiles).toEqual([...XPLA_DEFAULT_PRECOMPILES]);
+    expect(data.params.active_static_precompiles).toEqual([...Instance.xplad.defaultPrecompiles]);
   });
 });

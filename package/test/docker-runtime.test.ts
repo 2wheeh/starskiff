@@ -3,21 +3,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterAll, describe, it, expect } from 'vitest'
 import { marooFixtures } from './fixtures/maroo/index.js'
-import { resolveInstanceImage, runArgs, startArgs } from '../src/docker.js'
+import { resolveInstanceImage, runArgs, startArgs } from '../src/runtime/docker.js'
 import { resolveMaroodPrivacyZkRuntime } from '../src/instances/marood.js'
-import { applyRuntimeEnvironment } from '../src/runtime.js'
-import {
-  Instance,
-  cosmosEvmBase,
-  SIMD_DEFAULT_IMAGE,
-  GAIAD_DEFAULT_IMAGE,
-  WASMD_DEFAULT_IMAGE,
-  XPLA_DEFAULT_IMAGE,
-  EVMD_DEFAULT_IMAGE,
-} from '../src/index.js'
+import { applyRuntimeEnvironment } from '../src/runtime/types.js'
+import { Cosmos, Evm, Instance } from '../src/index.js'
 
-// Unit coverage for the shared "default artifact policy" resolver every
-// instance routes through. No node boots.
 describe('resolveInstanceImage (default artifact policy)', () => {
   it('returns the default image when neither image nor binary is passed', () => {
     expect(resolveInstanceImage('x', {}, 'default/img:1')).toBe('default/img:1')
@@ -43,7 +33,6 @@ describe('resolveInstanceImage (default artifact policy)', () => {
   it('rejects an empty or explicitly-undefined binary instead of silently opting out', () => {
     expect(() => resolveInstanceImage('x', { binary: '' }, 'd')).toThrow(/non-empty/)
     expect(() => resolveInstanceImage('x', { binary: undefined }, 'd')).toThrow(/non-empty/)
-    // and it must not bypass required injection on no-default instances
     expect(() => resolveInstanceImage('marood', { binary: undefined })).toThrow(/non-empty/)
   })
 
@@ -54,8 +43,6 @@ describe('resolveInstanceImage (default artifact policy)', () => {
   })
 })
 
-// Instances without a usable upstream image must fail fast at construction —
-// no implicit binary fallback.
 describe('injection-required instances', () => {
   it('requires explicit sources for Cronos and dYdX, including JavaScript callers', () => {
     // @ts-expect-error A source is required.
@@ -76,6 +63,7 @@ describe('injection-required instances', () => {
     // @ts-expect-error THORChain does not use staking gentxs.
     expect(() => Instance.thornode({ extraValidators: 1 })).toThrow(/extraValidators/)
   })
+
   it('marood throws without an injected image or binary', () => {
     // @ts-expect-error Runtime validation remains for JavaScript callers.
     expect(() => Instance.marood()).toThrow(/no default image/)
@@ -93,9 +81,21 @@ describe('injection-required instances', () => {
     expect(() => Instance.marood({ image: 'my/marood:private' })).toThrow(/privacyGenesis.*absolute host path/)
   })
 
-  it('marood constructs with an injected source', () => {
-    expect(Instance.marood({ binary: 'marood', privacyGenesis: marooFixtures.testnetGenesis }).name).toBe('marood')
-    expect(Instance.marood({ image: 'my/marood:private', privacyGenesis: marooFixtures.testnetGenesis }).name).toBe('marood')
+  it('marood constructs with an injected source and splits bond/fee denoms cleanly', () => {
+    const testnet = Instance.marood({ binary: 'marood', privacyGenesis: marooFixtures.testnetGenesis })
+    expect(testnet.name).toBe('marood')
+    expect(testnet.denom).toBe('atmaroo')
+    expect(testnet.feeDenom).toBe('atokrw')
+    expect(testnet.evmChainId).toBe(450815)
+
+    const mainnet = Instance.marood({
+      image: 'my/marood:private',
+      network: 'mainnet',
+      privacyGenesis: marooFixtures.mainnetGenesis,
+    })
+    expect(mainnet.denom).toBe('amaroo')
+    expect(mainnet.feeDenom).toBe('aokrw')
+    expect(mainnet.evmChainId).toBe(815)
   })
 })
 
@@ -115,26 +115,31 @@ describe('xrplevm chain identity', () => {
     expect(instance.evmChainId).toBe(1440001)
   })
 
-  it.each([null as unknown as number, 0, -1, 1.5, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1])('rejects invalid evmChainId=%s', (evmChainId) => {
-    expect(() => Instance.xrplevm({ evmChainId })).toThrow(
-      'evmChainId must be a positive safe integer',
-    )
-  })
+  it.each([null as unknown as number, 0, -1, 1.5, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1])(
+    'rejects invalid evmChainId=%s',
+    (evmChainId) => {
+      expect(() => Instance.xrplevm({ evmChainId })).toThrow(
+        'evmChainId must be a positive safe integer',
+      )
+    },
+  )
 })
 
-describe('cosmosEvmBase chain identity', () => {
+describe('Evm.cosmos chain identity', () => {
   it.each([0, -1, 1.5, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1])(
-    'rejects invalid evmChainId=%s at the shared interface',
+    'rejects invalid evmChainId=%s at the shared Evm.cosmos layer',
     (evmChainId) => {
-      expect(() => cosmosEvmBase({
+      const chain = Cosmos.define({
         binary: 'custom-evmd',
         name: 'custom-evmd',
-        evmChainId,
-      })).toThrow('evmChainId must be a positive safe integer')
+        defaultImage: 'registry/custom-evmd:v1',
+      }).extend(Evm.cosmos({ chainId: evmChainId }))
+
+      expect(() => chain()).toThrow('evmChainId must be a positive safe integer')
     },
   )
 
-  it('applies the shared validation to wrapper-provided values', () => {
+  it('applies the shared validation to wrapper-provided overrides', () => {
     expect(() => Instance.mantra({ evmChainId: Number.NaN })).toThrow(
       'evmChainId must be a positive safe integer',
     )
@@ -143,43 +148,48 @@ describe('cosmosEvmBase chain identity', () => {
   it.each([
     ['--evm.evm-chain-id', '2'],
     ['--evm.evm-chain-id=2'],
-  ])('rejects a duplicate raw EVM chain ID flag: %j', (...extraStartArgs) => {
-    expect(() => cosmosEvmBase({
+  ])('rejects a duplicate raw EVM chain ID flag: %j', (...startArgs) => {
+    const chain = Cosmos.define({
       binary: 'custom-evmd',
       name: 'custom-evmd',
-      evmChainId: 1,
-      extraStartArgs,
-    })).toThrow('evmChainId cannot be combined with --evm.evm-chain-id')
+      defaultImage: 'registry/custom-evmd:v1',
+      startArgs,
+    }).extend(Evm.cosmos({ chainId: 1 }))
+
+    expect(() => chain()).toThrow('evmChainId cannot be combined with --evm.evm-chain-id')
   })
 
   it('preserves raw flag compatibility when evmChainId is omitted', () => {
-    expect(() => cosmosEvmBase({
+    const chain = Cosmos.define({
       binary: 'custom-evmd',
       name: 'custom-evmd',
-      extraStartArgs: ['--evm.evm-chain-id=2'],
-    })).not.toThrow()
+      defaultImage: 'registry/custom-evmd:v1',
+      startArgs: ['--evm.evm-chain-id=2'],
+    }).extend(Evm.cosmos())
+
+    expect(() => chain()).not.toThrow()
   })
 })
 
 describe('container-first default images', () => {
   it('simd uses the official simapp image (minor-line pin)', () => {
-    expect(SIMD_DEFAULT_IMAGE).toBe('ghcr.io/cosmos/simapp:v0.55')
+    expect(Instance.simd.defaultImage).toBe('ghcr.io/cosmos/simapp:v0.55')
   })
 
   it('gaiad pins the official gaia image at the live mainnet version', () => {
-    expect(GAIAD_DEFAULT_IMAGE).toMatch(/^ghcr\.io\/cosmos\/gaia:v/)
+    expect(Instance.gaiad.defaultImage).toMatch(/^ghcr\.io\/cosmos\/gaia:v/)
   })
 
   it('wasmd pins an exact CosmWasm release tag', () => {
-    expect(WASMD_DEFAULT_IMAGE).toBe('cosmwasm/wasmd:v0.80.0')
+    expect(Instance.wasmd.defaultImage).toBe('cosmwasm/wasmd:v0.80.0')
   })
 
   it('xplad pins the official XPLA v1.16.0 image', () => {
-    expect(XPLA_DEFAULT_IMAGE).toBe('ghcr.io/xpladev/xpla:v1.16.0')
+    expect(Instance.xplad.defaultImage).toBe('ghcr.io/xpladev/xpla:v1.16.0')
   })
 
   it('evmd pins the image starskiff publishes', () => {
-    expect(EVMD_DEFAULT_IMAGE).toMatch(/^ghcr\.io\/2wheeh\/starskiff\/evmd[:@]/)
+    expect(Instance.evmd.defaultImage).toMatch(/^ghcr\.io\/2wheeh\/starskiff\/evmd[:@]/)
   })
 })
 

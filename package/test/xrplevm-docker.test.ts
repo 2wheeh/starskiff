@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPublicClient, http } from 'viem';
-import { Instance, findFreePorts, XRPLEVM_DEFAULT_IMAGE, XRPLEVM_DEFAULT_PRECOMPILES } from '../src/index.js';
+import { Instance } from '../src/index.js';
 
 /**
  * Boots xrplevm from the official Peersyst image — the default runtime.
@@ -21,7 +21,6 @@ let instance: ReturnType<typeof Instance.xrplevm>;
 
 beforeAll(async () => {
   instance = Instance.xrplevm({
-    ...(await findFreePorts({ evm: true })),
     accounts: [
       { mnemonic: TEST_MNEMONIC, coins: '1000000000000000000000axrp', name: 'alice' },
     ],
@@ -36,7 +35,7 @@ afterAll(async () => {
 
 describe('xrplevm (container runtime)', () => {
   it('defaults to the official Peersyst image', () => {
-    expect(XRPLEVM_DEFAULT_IMAGE).toMatch(/^peersyst\/exrp@sha256:/);
+    expect(Instance.xrplevm.defaultImage).toMatch(/^peersyst\/exrp@sha256:/);
   });
 
   it('produces blocks and serves Cosmos RPC on the published port', async () => {
@@ -66,6 +65,6 @@ describe('xrplevm (container runtime)', () => {
     const res = await fetch(`${instance.apiUrl}/cosmos/evm/vm/v1/params`);
     expect(res.ok).toBe(true);
     const data = (await res.json()) as { params: { active_static_precompiles: string[] } };
-    expect(data.params.active_static_precompiles).toEqual([...XRPLEVM_DEFAULT_PRECOMPILES]);
+    expect(data.params.active_static_precompiles).toEqual([...Instance.xrplevm.defaultPrecompiles]);
   });
 });

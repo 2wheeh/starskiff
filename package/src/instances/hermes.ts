@@ -2,9 +2,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import * as Instance from '../Instance.js';
-import { DEFAULT_COSMOS_EVM_PK_TYPE_URL, type CosmosInstance } from '../cosmos.js';
-import { createProcess } from '../process.js';
+import { define } from '../instance/define.js';
+import type { Instance as CosmosInstance } from '../cosmos/types.js';
+import { createProcess } from '../runtime/process.js';
 import { stripColors } from '../utils.js';
 
 export type HermesParameters = {
@@ -89,7 +89,7 @@ function summarizeError(error: Error): string {
  * await relayer.start()
  * ```
  */
-export const hermes = Instance.define((parameters: HermesParameters) => {
+export const hermes = define((parameters: HermesParameters) => {
   const {
     binary = 'hermes',
     channels,
@@ -315,7 +315,7 @@ export const hermes = Instance.define((parameters: HermesParameters) => {
 
       for (const chain of uniqueChains) {
         debugLog(`adding key for chain ${chain.chainId}`);
-        const hdPath = chain.relayerHints?.hdPath ?? "m/44'/118'/0'/0/0";
+        const hdPath = chain.derivation.hdPath;
         await run([
           'keys', 'add',
           '--chain', chain.chainId,
@@ -518,13 +518,11 @@ function generateConfig(opts: {
     const rpcUrl = `http://${chain.host}:${chain.port}`;
     const grpcUrl = `http://${chain.host}:${chain.grpcPort}`;
 
-    // Assemble `address_type` inline-table from instance-advertised hints.
-    // Hermes cosmos derivation has no `proto_type` slot — only ethermint does.
-    const hints = chain.relayerHints;
-    const derivation = hints?.addressDerivation ?? 'cosmos';
+    // Assemble `address_type` inline-table from instance derivation metadata.
+    const derivation = chain.derivation.type;
     const protoTypePart =
-      hints?.addressDerivation === 'ethermint'
-        ? `, proto_type = { pk_type = '${hints.pkTypeUrl ?? DEFAULT_COSMOS_EVM_PK_TYPE_URL}' }`
+      chain.derivation.type === 'ethermint'
+        ? `, proto_type = { pk_type = '${chain.derivation.pkTypeUrl}' }`
         : '';
 
     return `
@@ -539,7 +537,7 @@ key_name = 'relayer'
 store_prefix = 'ibc'
 default_gas = 1000000
 max_gas = 10000000
-gas_price = { price = ${gasPrice}, denom = '${chain.denom}' }
+gas_price = { price = ${gasPrice}, denom = '${chain.feeDenom}' }
 gas_multiplier = 1.2
 max_msg_num = 30
 max_tx_size = 180000

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Instance } from '../src/index.js';
-import { computeExtraValidatorStake } from '../src/cosmos.js';
+import { computeExtraValidatorStake } from '../src/cosmos/validators.js';
 
 /**
  * Pure unit test for the extraValidators stake-scaling math (no chain boot).

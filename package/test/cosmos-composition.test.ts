@@ -1,0 +1,391 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { parse } from 'smol-toml'
+import { Cosmos, Evm } from '../src/index.js'
+import {
+  applyGenesisPatch,
+  defaultValidatorAmounts,
+  patchDenom,
+} from '../src/cosmos/genesis.js'
+
+describe('cosmos genesis & decimals helpers', () => {
+  it('scales default validator balance and stake cleanly for 6, 9, and 18 decimals', () => {
+    expect(defaultValidatorAmounts(6)).toEqual({
+      balance: '100000000000',
+      stake: '10000000000',
+    })
+    expect(defaultValidatorAmounts(9)).toEqual({
+      balance: '100000000000000',
+      stake: '10000000000000',
+    })
+    expect(defaultValidatorAmounts(18)).toEqual({
+      balance: '100000000000000000000000',
+      stake: '10000000000000000000000',
+    })
+  })
+
+  it('patches split bond/fee denoms including expedited_min_deposit', () => {
+    const genesis: Cosmos.Genesis = {
+      app_state: {
+        staking: { params: { bond_denom: 'stake' } },
+        mint: { params: { mint_denom: 'stake' } },
+        crisis: { constant_fee: { denom: 'stake' } },
+        gov: {
+          params: {
+            min_deposit: [{ denom: 'stake', amount: '100' }],
+            expedited_min_deposit: [{ denom: 'stake', amount: '500' }],
+          },
+        },
+      },
+    }
+
+    patchDenom(genesis, 'atmaroo', 'atokrw')
+    expect(genesis.app_state.staking?.params?.bond_denom).toBe('atmaroo')
+    expect(genesis.app_state.mint?.params?.mint_denom).toBe('atmaroo')
+    expect(genesis.app_state.crisis?.constant_fee?.denom).toBe('atokrw')
+    expect(genesis.app_state.gov?.params?.min_deposit?.[0].denom).toBe('atokrw')
+    expect(genesis.app_state.gov?.params?.expedited_min_deposit?.[0].denom).toBe('atokrw')
+  })
+
+  it('applies declarative object patches (deep-merging objects, replacing arrays) and void/returning callbacks', () => {
+    const genesis: Cosmos.Genesis = {
+      initial_height: '1',
+      app_state: {
+        gov: {
+          params: {
+            voting_period: '172800s',
+            min_deposit: [{ denom: 'stake', amount: '10' }],
+          },
+        },
+      },
+    }
+
+    const merged = applyGenesisPatch(genesis, {
+      initial_height: '5',
+      app_state: {
+        gov: {
+          params: {
+            voting_period: '5s',
+            min_deposit: [{ denom: 'uatom', amount: '1' }],
+          },
+        },
+      },
+    })
+    expect(merged.initial_height).toBe('5')
+    expect(merged.app_state.gov?.params?.voting_period).toBe('5s')
+    expect(merged.app_state.gov?.params?.min_deposit).toEqual([{ denom: 'uatom', amount: '1' }])
+
+    // Void mutating callback keeps the mutated genesis instead of returning undefined.
+    const mutated = applyGenesisPatch(merged, (g) => {
+      g.app_state.gov!.params!.voting_period = '2s'
+    })
+    expect(mutated.app_state.gov?.params?.voting_period).toBe('2s')
+
+    // Returning a replacement object substitutes genesis cleanly.
+    const replaced = applyGenesisPatch(mutated, (g) => ({
+      ...g,
+      initial_height: '10',
+    }))
+    expect(replaced.initial_height).toBe('10')
+  })
+})
+
+/**
+ * End-to-end unit test of `Cosmos.define(...).extend(Evm.cosmos(...))` using a
+ * tiny fake chain binary script: exercises the real bootstrap seam (auto port
+ * allocation, init, beforeGentx, collect-gentxs, afterGentx + user patch order,
+ * typed TOML patching, EVM readiness check, live URL getters, and port release)
+ * with zero Docker or Go binary dependencies.
+ */
+describe('Cosmos.define + Evm.cosmos bootstrap integration (fake binary)', () => {
+  const tempDirs: string[] = []
+  afterEach(() => {
+    for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true })
+  })
+
+  function createFakeChainBinary(stateOutPath: string): string {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'starskiff-fake-bin-'))
+    tempDirs.push(dir)
+    const scriptPath = path.join(dir, 'fakechaind')
+    const script = `#!/usr/bin/env node
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+
+const args = process.argv.slice(2);
+const homeIdx = args.indexOf('--home');
+const homeDir = homeIdx >= 0 ? args[homeIdx + 1] : process.cwd();
+const configDir = path.join(homeDir, 'config');
+const cmd = args[0];
+
+if (cmd === 'init') {
+  fs.mkdirSync(configDir, { recursive: true });
+  fs.writeFileSync(path.join(configDir, 'genesis.json'), JSON.stringify({
+    initial_height: 1,
+    app_state: {
+      staking: { params: { bond_denom: 'stake' } },
+      gov: { params: { voting_period: '172800s', min_deposit: [{ denom: 'stake', amount: '10' }] } },
+      bank: { denom_metadata: [] },
+      evm: { params: { evm_denom: 'aatom', active_static_precompiles: [] } },
+    },
+  }, null, 2));
+  fs.writeFileSync(path.join(configDir, 'config.toml'), [
+    '[rpc]',
+    'laddr = "tcp://127.0.0.1:26657"',
+    'pprof_laddr = "localhost:6060"',
+    '[p2p]',
+    'laddr = "tcp://0.0.0.0:26656"',
+    '[consensus]',
+    'timeout_commit = "5s"',
+  ].join('\\n') + '\\n');
+  fs.writeFileSync(path.join(configDir, 'app.toml'), [
+    'minimum-gas-prices = ""',
+    '[api]',
+    'enable = false',
+    'address = "tcp://localhost:1317"',
+    'swagger = false',
+    '[grpc]',
+    'address = "localhost:9090"',
+    '[json-rpc]',
+    'enable = false',
+    'address = "127.0.0.1:8545"',
+    'api = ["eth", "net"]',
+  ].join('\\n') + '\\n');
+  process.exit(0);
+}
+
+if (cmd === 'genesis' && args[1] === 'collect-gentxs') {
+  // Simulate Cosmos SDK re-marshaling top-level initial_height back to a number
+  const genesisPath = path.join(configDir, 'genesis.json');
+  const doc = JSON.parse(fs.readFileSync(genesisPath, 'utf8'));
+  doc.initial_height = 1;
+  doc.collected = true;
+  fs.writeFileSync(genesisPath, JSON.stringify(doc, null, 2));
+  process.exit(0);
+}
+
+if (cmd === 'start') {
+  const genesis = JSON.parse(fs.readFileSync(path.join(configDir, 'genesis.json'), 'utf8'));
+  const configToml = fs.readFileSync(path.join(configDir, 'config.toml'), 'utf8');
+  const appToml = fs.readFileSync(path.join(configDir, 'app.toml'), 'utf8');
+  fs.writeFileSync(${JSON.stringify(stateOutPath)}, JSON.stringify({
+    args,
+    genesis,
+    configToml,
+    appToml,
+  }, null, 2));
+
+  const rpcPort = Number(configToml.match(/\\[rpc\\][\\s\\S]*?laddr = "tcp:\\/\\/0\\.0\\.0\\.0:(\\d+)"/)[1]);
+  const evmPort = Number(appToml.match(/\\[json-rpc\\][\\s\\S]*?address = "0\\.0\\.0\\.0:(\\d+)"/)[1]);
+
+  const rpcServer = http.createServer((_req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ result: { sync_info: { latest_block_height: '1' } } }));
+  });
+  const evmServer = http.createServer((_req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result: '0x1' }));
+  });
+
+  rpcServer.listen(rpcPort, '127.0.0.1');
+  evmServer.listen(evmPort, '127.0.0.1');
+
+  const shutdown = () => {
+    rpcServer.close(() => evmServer.close(() => process.exit(0)));
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+  return;
+}
+
+process.exit(0);
+`
+    fs.writeFileSync(scriptPath, script, { mode: 0o755 })
+    return scriptPath
+  }
+
+  it('auto-allocates ports, runs patches in order, applies typed TOML, and cleans up on stop', async () => {
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'starskiff-out-'))
+    tempDirs.push(outDir)
+    const stateOutPath = path.join(outDir, 'captured.json')
+    const fakeBinary = createFakeChainBinary(stateOutPath)
+
+    const fakeEvmChain = Cosmos.define({
+      name: 'fakechain',
+      binary: fakeBinary,
+      defaults: {
+        chainId: 'fake_777-1',
+        denom: 'afake',
+        prefix: 'fake',
+        decimals: 18,
+      },
+      genesis: {
+        afterGentx(genesis) {
+          genesis.initial_height = String(genesis.initial_height ?? '1')
+        },
+      },
+    }).extend(
+      Evm.cosmos({
+        chainId: 777,
+        precompiles: ['0x0000000000000000000000000000000000000804'],
+      }),
+    )
+
+    const instance = fakeEvmChain({
+      binary: fakeBinary,
+      patch: {
+        genesis: {
+          app_state: {
+            gov: { params: { voting_period: '3s' } },
+          },
+        },
+        configToml: { 'consensus.timeout_commit': '250ms' },
+        appToml: {
+          'api.swagger': true,
+          'json-rpc.api': ['eth', 'net', 'web3', 'debug'],
+        },
+      },
+    })
+
+    // Before start(), omitted ports are 0 and URL getters throw an actionable error.
+    expect(instance.port).toBe(0)
+    expect(instance.evmPort).toBe(0)
+    expect(() => instance.rpcUrl).toThrow(/await instance\.start\(\)/)
+    expect(() => instance.evmUrl).toThrow(/await instance\.start\(\)/)
+
+    await instance.start()
+    try {
+      expect(instance.port).toBeGreaterThan(0)
+      expect(instance.grpcPort).toBeGreaterThan(0)
+      expect(instance.apiPort).toBeGreaterThan(0)
+      expect(instance.evmPort).toBeGreaterThan(0)
+      expect(instance.rpcUrl).toBe(`http://localhost:${instance.port}`)
+      expect(instance.evmUrl).toBe(`http://localhost:${instance.evmPort}`)
+      expect(instance.evmChainId).toBe(777)
+
+      const captured = JSON.parse(fs.readFileSync(stateOutPath, 'utf8')) as {
+        args: string[]
+        genesis: Cosmos.Genesis
+        configToml: string
+        appToml: string
+      }
+
+      // --evm.evm-chain-id flag applied
+      expect(captured.args).toContain('--evm.evm-chain-id')
+      expect(captured.args).toContain('777')
+
+      // Genesis: beforeGentx (denom + EVM + precompiles) → collect-gentxs → afterGentx (initial_height string) → user patch LAST
+      expect(captured.genesis.collected).toBe(true)
+      expect(captured.genesis.initial_height).toBe('1')
+      expect(captured.genesis.app_state.staking?.params?.bond_denom).toBe('afake')
+      expect(captured.genesis.app_state.evm?.params.evm_denom).toBe('afake')
+      expect(captured.genesis.app_state.evm?.params.active_static_precompiles).toEqual([
+        '0x0000000000000000000000000000000000000804',
+      ])
+      expect(captured.genesis.app_state.bank?.denom_metadata?.[0]?.denom_units).toEqual([
+        { denom: 'afake', exponent: 0, aliases: [] },
+        { denom: 'fake', exponent: 18, aliases: [] },
+      ])
+      expect(captured.genesis.app_state.gov?.params?.voting_period).toBe('3s')
+
+      // Typed TOML patches applied cleanly
+      const parsedConfig = parse(captured.configToml) as any
+      const parsedApp = parse(captured.appToml) as any
+      expect(parsedConfig.consensus.timeout_commit).toBe('250ms')
+      expect(parsedApp.api.enable).toBe(true)
+      expect(parsedApp.api.swagger).toBe(true)
+      expect(parsedApp['json-rpc'].enable).toBe(true)
+      expect(parsedApp['json-rpc'].address).toBe(`0.0.0.0:${instance.evmPort}`)
+      expect(parsedApp['json-rpc'].api).toEqual(['eth', 'net', 'web3', 'debug'])
+    } finally {
+      await instance.stop()
+    }
+
+    // After stop(), auto-allocated ports reset back to 0.
+    expect(instance.port).toBe(0)
+    expect(instance.evmPort).toBe(0)
+  })
+})
+
+describe('extension composition invariants', () => {
+  it('resolves derived evmChainId against final context after later extensions', () => {
+    const extended = Cosmos.define({
+      name: 'derived-evm',
+      binary: 'derivedd',
+      defaultImage: 'registry/derivedd:v1',
+      defaults: { chainId: 'chain_100-1', decimals: 18 },
+    })
+      .extend(
+        Evm.cosmos({
+          chainId: ({ chainId }) => Number((chainId.match(/_(\d+)-/) ?? [])[1] ?? 100),
+        }),
+      )
+      .withMeta({ customTag: 'kept' })
+      .extend(Cosmos.extension({ defaults: { chainId: 'chain_200-1' } }))
+
+    expect(extended.customTag).toBe('kept')
+    const instance = extended()
+    expect(instance.chainId).toBe('chain_200-1')
+    expect(instance.evmChainId).toBe(200)
+  })
+
+  it('rejects extensions attempting to shadow reserved lifecycle keys', () => {
+    const broken = Cosmos.define({
+      name: 'reserved-test',
+      binary: 'testd',
+      defaultImage: 'registry/testd:v1',
+    }).extend({
+      setup: () => ({ async start() {} }) as any,
+    })
+
+    expect(() => broken()).toThrow(/reserved instance property "start"/)
+  })
+
+  it('returns fresh derivation objects per instance and respects forced denom overrides', () => {
+    const forced = Cosmos.define({
+      name: 'forced-denom',
+      binary: 'forcedd',
+      defaultImage: 'registry/forcedd:v1',
+    }).extend(
+      Cosmos.extension(({ plan }) => {
+        plan.override({ denom: 'forced' })
+      }),
+    )
+
+    const a = forced({ denom: 'user' })
+    const b = forced({ denom: 'user' })
+    expect(a.denom).toBe('forced')
+    expect(a.feeDenom).toBe('forced')
+    expect(a.derivation).not.toBe(b.derivation)
+  })
+
+  it('freezes resolved identity after construction even if caller mutates params', () => {
+    const params = { chainId: 'xrplevm_1440002-1' }
+    const chain = Cosmos.define({
+      name: 'immutable-id',
+      binary: 'testd',
+      defaultImage: 'registry/testd:v1',
+    }).extend(
+      Evm.cosmos({
+        chainId: ({ chainId }) => Number((chainId.match(/_(\d+)-/) ?? [])[1] ?? 1440000),
+      }),
+    )
+
+    const instance = chain(params)
+    expect(instance.evmChainId).toBe(1440002)
+    params.chainId = 'xrplevm_9999999-1'
+    expect(instance.evmChainId).toBe(1440002)
+  })
+
+  it('rejects reserved factory keys in withMeta at runtime', () => {
+    expect(() =>
+      Cosmos.define({
+        name: 'meta-guard',
+        binary: 'testd',
+        defaultImage: 'registry/testd:v1',
+      }).withMeta({ extend: 'nope' } as never),
+    ).toThrow(/reserved factory property "extend"/)
+  })
+})

@@ -66,33 +66,3 @@ export function sortCoins(coins: string): string {
     .map((coin) => `${coin.amount}${coin.denom}`)
     .join(',')
 }
-
-/**
- * Converts an object to CLI flag arguments.
- *
- * @example
- * ```ts
- * toArgs({ chainId: 'test-1', port: 8545 })
- * // => ['--chain-id', 'test-1', '--port', '8545']
- * ```
- */
-export function toArgs(
-  obj: Record<string, unknown>,
-  options: { casing?: 'kebab' | 'snake' } = {},
-): string[] {
-  const { casing = 'kebab' } = options
-  const separator = casing === 'kebab' ? '-' : '_'
-
-  return Object.entries(obj).flatMap(([key, value]) => {
-    if (value === undefined) return []
-
-    const flag = `--${key
-      .replace(/([a-z])([A-Z])/g, `$1${separator}$2`)
-      .toLowerCase()}`
-
-    if (value === true) return [flag]
-    if (value === false) return []
-
-    return [flag, String(value)]
-  })
-}

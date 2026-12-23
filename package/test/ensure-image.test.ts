@@ -26,7 +26,7 @@ vi.mock('tinyexec', () => ({
   }),
 }))
 
-import { assertDockerAvailable, ensureImage } from '../src/docker.js'
+import { assertDockerAvailable, ensureImage } from '../src/runtime/docker.js'
 
 beforeEach(() => {
   calls.length = 0

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { describe, it, expect } from 'vitest'
-import { EVMD_DEFAULT_IMAGE } from '../src/index.js'
+import { Instance } from '../src/index.js'
 
 // config/images.json lives at the repo root, one level above the package.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -31,7 +31,7 @@ describe('config/images.json ↔ instance defaults', () => {
     // → pin to image:ref exactly. Either way an exact string match, so a typo'd
     // tag (e.g. :v999) or a drifted ref fails here instead of at runtime.
     const expected = evmd.digest ? `${evmd.image}@${evmd.digest}` : `${evmd.image}:${evmd.ref}`
-    expect(EVMD_DEFAULT_IMAGE).toBe(expected)
+    expect(Instance.evmd.defaultImage).toBe(expected)
   })
 
   it('declares multi-arch platforms for every published image', () => {
