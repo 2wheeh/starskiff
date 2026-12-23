@@ -705,4 +705,30 @@ describe('createProcess', () => {
     await proc.stop();
     expect(Date.now() - start).toBeLessThan(500);
   });
+
+  it('still escalates to SIGKILL after an AbortError on a SIGTERM-ignoring child', async () => {
+    const proc = createProcess('abort-sigterm-ignoring', { killGracePeriod: 50 });
+    const emitter = mitt<EventTypes>();
+    const controller = new AbortController();
+    let childPid: number | undefined;
+
+    const startOp = proc.start('bash', ['-c', 'trap "" TERM; sleep 30'], {
+      emitter,
+      signal: controller.signal,
+      resolver({ process: child }) {
+        childPid = child.process?.pid;
+      },
+    });
+    // Suppress unhandled rejection when abort triggers the child error event.
+    startOp.catch(() => {});
+
+    // Wait briefly so bash installs its SIGTERM trap.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    controller.abort(new Error('start timed out'));
+
+    await proc.stop();
+    expect(childPid).toBeTypeOf('number');
+    // Process must actually be dead after stop() returns.
+    expect(() => process.kill(childPid!, 0)).toThrow();
+  });
 });

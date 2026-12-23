@@ -25,6 +25,35 @@ import type {
 
 const DEFAULT_COSMOS_HD_PATH = "m/44'/118'/0'/0/0"
 
+const RESERVED_FACTORY_KEYS = new Set<PropertyKey>([
+  'extend',
+  'withMeta',
+  'name',
+  'length',
+  'prototype',
+  'caller',
+  'arguments',
+  'apply',
+  'bind',
+  'call',
+  'toString',
+])
+
+type ReservedFactoryKeys = 'extend' | 'withMeta' | keyof Function
+
+type SafeFactoryMeta<T extends Record<string, unknown>> =
+  Extract<keyof T, ReservedFactoryKeys> extends never ? T : never
+
+function assertSafeFactoryMeta(meta: Record<string, unknown>): void {
+  for (const key of Reflect.ownKeys(meta)) {
+    if (RESERVED_FACTORY_KEYS.has(key)) {
+      throw new Error(
+        `Cosmos chain metadata cannot override reserved factory property "${String(key)}".`,
+      )
+    }
+  }
+}
+
 const RESERVED_INSTANCE_KEYS = new Set<PropertyKey>([
   'name',
   'host',
@@ -127,8 +156,8 @@ export type ChainFactory<
   >
   /** Attach typed metadata properties (e.g. `defaultPrecompiles`, `networks`) that survive `.extend(...)`. */
   withMeta<const ExtraMeta extends Record<string, unknown>>(
-    extraMeta: ExtraMeta,
-  ): ChainFactory<Params, ExtraInstance, Meta & ExtraMeta>
+    extraMeta: SafeFactoryMeta<ExtraMeta>,
+  ): ChainFactory<Params, ExtraInstance, Omit<Meta, keyof ExtraMeta> & ExtraMeta>
 } & Meta
 
 type DefaultSourceFor<DefaultImage> =
@@ -204,6 +233,8 @@ function buildChainFactory<
     if (baseOptions.runtime) runtimeEntries.push(baseOptions.runtime)
     if (baseOptions.readiness) readinessChecks.push(baseOptions.readiness)
     if (baseOptions.validate) validatorsChecks.push(baseOptions.validate)
+
+    let finalizedContext: ChainContext | undefined
 
     const resolveContext = (): ChainContext => {
       const decimals = overrideState.decimals ?? defaultsState.decimals ?? 6
@@ -307,7 +338,7 @@ function buildChainFactory<
       validate(check) {
         validatorsChecks.push(check)
       },
-      context: resolveContext,
+      context: () => finalizedContext ?? resolveContext(),
       getPort(portName) {
         return livePorts[portName] ?? 0
       },
@@ -334,7 +365,8 @@ function buildChainFactory<
     if (params.patch?.configToml) configTomlEntries.push({ patch: params.patch.configToml, optional: false })
     if (params.patch?.appToml) appTomlEntries.push({ patch: params.patch.appToml, optional: false })
 
-    const finalContext = resolveContext()
+    const finalContext = Object.freeze(resolveContext())
+    finalizedContext = finalContext
     for (const check of validatorsChecks) check(finalContext)
 
     // Synchronously validate statically-declared + context-only start arguments
@@ -384,9 +416,12 @@ function buildChainFactory<
   factory.extend = (ext) =>
     buildChainFactory(baseOptions, [...extensions, ext], meta) as any
 
-  factory.withMeta = (extraMeta) =>
-    buildChainFactory(baseOptions, extensions, { ...meta, ...extraMeta }) as any
+  factory.withMeta = (extraMeta) => {
+    assertSafeFactoryMeta(extraMeta)
+    return buildChainFactory(baseOptions, extensions, { ...meta, ...extraMeta }) as any
+  }
 
+  assertSafeFactoryMeta(meta)
   return Object.assign(factory, meta)
 }
 

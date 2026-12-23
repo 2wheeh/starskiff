@@ -50,13 +50,10 @@ function hasExited(proc: ChildProcess): boolean {
 /** Sends SIGTERM, escalating to SIGKILL if the process hasn't exited within gracePeriodMs. */
 async function terminate(
   proc: ChildProcess,
-  closed: Promise<void>,
+  terminated: Promise<void>,
   gracePeriodMs: number,
 ) {
-  if (hasExited(proc)) {
-    await closed
-    return
-  }
+  if (hasExited(proc) || proc.pid === undefined) return
 
   proc.kill('SIGTERM')
 
@@ -65,12 +62,12 @@ async function terminate(
     timer = setTimeout(() => resolve('timeout'), gracePeriodMs)
   })
 
-  const result = await Promise.race([closed.then(() => 'closed' as const), timedOut])
+  const result = await Promise.race([terminated.then(() => 'exited' as const), timedOut])
   clearTimeout(timer)
 
   if (result === 'timeout' && !hasExited(proc)) {
     proc.kill('SIGKILL')
-    await closed
+    await terminated
   }
 }
 
@@ -83,7 +80,7 @@ async function terminate(
 export function createProcess(name: string, options: ProcessOptions = {}): Process {
   const { killGracePeriod = 5_000 } = options
   let child: ReturnType<typeof exec> | undefined
-  let childClosed: Promise<void> | undefined
+  let childTerminated: Promise<void> | undefined
 
   return {
     start(command, args, { emitter, environment, resolver, signal }) {
@@ -96,17 +93,19 @@ export function createProcess(name: string, options: ProcessOptions = {}): Proce
       })
 
       const proc = child.process!
-      // Establish the completion promise up front so stop() never waits on a
-      // 'close' event that already fired (e.g. a signal-terminated child where
-      // exitCode stays null and signalCode is set).
-      const closed = new Promise<void>((done) => {
-        proc.once('close', () => done())
-        proc.once('error', () => done())
+      // Resolve strictly on actual process termination (`exit`) — never on
+      // `close` (which can stall on grandchild-inherited stdio pipes) and never
+      // on `AbortError` while a spawned child is still running.
+      const terminated = new Promise<void>((done) => {
+        proc.once('exit', () => done())
+        proc.once('error', () => {
+          if (proc.pid === undefined) done()
+        })
       })
-      childClosed = closed
+      childTerminated = terminated
 
       async function kill() {
-        await terminate(proc, closed, killGracePeriod)
+        await terminate(proc, terminated, killGracePeriod)
       }
 
       resolver({
@@ -149,14 +148,26 @@ export function createProcess(name: string, options: ProcessOptions = {}): Proce
     },
 
     async stop() {
-      if (!child) return
-      const proc = child.process
-      const closed = childClosed ?? Promise.resolve()
-      child = undefined
-      childClosed = undefined
-      if (!proc) return
+      const current = child
+      if (!current) return
+      const proc = current.process
+      const terminated = childTerminated ?? Promise.resolve()
+      if (!proc) {
+        if (child === current) {
+          child = undefined
+          childTerminated = undefined
+        }
+        return
+      }
 
-      await terminate(proc, closed, killGracePeriod)
+      try {
+        await terminate(proc, terminated, killGracePeriod)
+      } finally {
+        if (child === current) {
+          child = undefined
+          childTerminated = undefined
+        }
+      }
     },
   }
 }

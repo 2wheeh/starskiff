@@ -217,7 +217,17 @@ export function define<P = undefined, R extends InstanceDefinition = InstanceDef
       async stop(): Promise<void> {
         if (status === 'stopping' && stopOperation) return stopOperation
         if (status === 'stopping' && stopCleanupOperation) {
-          await stopCleanupOperation
+          let joinTimer: ReturnType<typeof setTimeout> | undefined
+          const joinTimeout = new Promise<never>((_, reject) => {
+            joinTimer = setTimeout(() => {
+              reject(new Error(`Instance "${name}" failed to stop in time.`))
+            }, timeout)
+          })
+          try {
+            await Promise.race([stopCleanupOperation, joinTimeout])
+          } finally {
+            if (joinTimer) clearTimeout(joinTimer)
+          }
           const settledStatus = status as InstanceStatus
           if (settledStatus === 'idle' || settledStatus === 'stopped') return
           return self.stop()

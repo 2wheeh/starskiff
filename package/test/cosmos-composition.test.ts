@@ -360,4 +360,32 @@ describe('extension composition invariants', () => {
     expect(a.feeDenom).toBe('forced')
     expect(a.derivation).not.toBe(b.derivation)
   })
+
+  it('freezes resolved identity after construction even if caller mutates params', () => {
+    const params = { chainId: 'xrplevm_1440002-1' }
+    const chain = Cosmos.define({
+      name: 'immutable-id',
+      binary: 'testd',
+      defaultImage: 'registry/testd:v1',
+    }).extend(
+      Evm.cosmos({
+        chainId: ({ chainId }) => Number((chainId.match(/_(\d+)-/) ?? [])[1] ?? 1440000),
+      }),
+    )
+
+    const instance = chain(params)
+    expect(instance.evmChainId).toBe(1440002)
+    params.chainId = 'xrplevm_9999999-1'
+    expect(instance.evmChainId).toBe(1440002)
+  })
+
+  it('rejects reserved factory keys in withMeta at runtime', () => {
+    expect(() =>
+      Cosmos.define({
+        name: 'meta-guard',
+        binary: 'testd',
+        defaultImage: 'registry/testd:v1',
+      }).withMeta({ extend: 'nope' } as never),
+    ).toThrow(/reserved factory property "extend"/)
+  })
 })

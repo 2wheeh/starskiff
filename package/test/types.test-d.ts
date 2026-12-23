@@ -186,6 +186,17 @@ Cosmos.extension(() => ({ async start() {} }))
 // @ts-expect-error Missing required return value for ExtraInstance.
 Cosmos.extension<{}, { customProp: string }>(() => {})
 
+// withMeta overwrites colliding keys cleanly instead of collapsing to never
+const overwrittenMeta = Instance.simd.withMeta({ tag: 'old' }).withMeta({ tag: 'new' })
+expectTypeOf(overwrittenMeta.tag).toEqualTypeOf<'new'>()
+expectTypeOf(overwrittenMeta().rpcUrl).toBeString()
+
+// withMeta rejects reserved factory and intrinsic Function keys
+// @ts-expect-error Cannot shadow reserved `extend` factory method.
+Instance.simd.withMeta({ extend: 'nope' })
+// @ts-expect-error Cannot shadow read-only Function `name` property.
+Instance.simd.withMeta({ name: 'nope' })
+
 // Low-level Instance.define still preserves extras and strict positional arguments
 const plain = Instance.define(() => ({
   name: 'plain',
