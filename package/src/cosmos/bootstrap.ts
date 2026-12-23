@@ -25,6 +25,7 @@ import type {
   ChainContext,
   Genesis,
   GenesisHook,
+  GenesisPatch,
   ReadinessContext,
   RuntimeContext,
   TomlContext,
@@ -44,6 +45,8 @@ export type BootstrapInput = {
   livePorts: Record<string, number>
   beforeGentx: readonly GenesisHook[]
   afterGentx: readonly GenesisHook[]
+  userGenesisPatch?: GenesisPatch
+  postUserGenesis: readonly GenesisHook[]
   configTomlEntries: readonly TomlPatchEntry[]
   appTomlEntries: readonly TomlPatchEntry[]
   startArgEntries: readonly (string[] | ((context: RuntimeContext) => string[]))[]
@@ -105,6 +108,8 @@ export function createCosmosBootstrap(input: BootstrapInput): InstanceDefinition
     livePorts,
     beforeGentx,
     afterGentx,
+    userGenesisPatch,
+    postUserGenesis,
     configTomlEntries,
     appTomlEntries,
     startArgEntries,
@@ -391,12 +396,18 @@ export function createCosmosBootstrap(input: BootstrapInput): InstanceDefinition
           await run('gentx collection', [...genesisCommand, 'collect-gentxs'])
         }
 
-        // 5. Post-gentx genesis patches (chain finalizers + user patch.genesis LAST)
-        if (afterGentx.length > 0) {
+        // 5. Post-gentx genesis patches (chain finalizers → user patch.genesis → post-user normalizers)
+        if (afterGentx.length > 0 || userGenesisPatch !== undefined || postUserGenesis.length > 0) {
           checkActive()
           setStartDiagnostics({ phase: 'genesis finalization' })
           let finalized: Genesis = JSON.parse(fs.readFileSync(genesisPath, 'utf-8'))
           for (const hook of afterGentx) {
+            finalized = applyGenesisPatch(finalized, hook, context)
+          }
+          if (userGenesisPatch !== undefined) {
+            finalized = applyGenesisPatch(finalized, userGenesisPatch, context)
+          }
+          for (const hook of postUserGenesis) {
             finalized = applyGenesisPatch(finalized, hook, context)
           }
           fs.writeFileSync(genesisPath, JSON.stringify(finalized, null, 2))

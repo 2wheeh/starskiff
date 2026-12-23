@@ -81,23 +81,37 @@ export function cosmos<AllowChainIdOverride extends boolean = true>(
         : compiledChainIdOption
     }
 
-    plan.validate(() => {
+    plan.validate((ctx) => {
+      if (ctx.derivation.type === 'ethermint' && !ctx.derivation.pkTypeUrl) {
+        throw new Error('derivation: "pkTypeUrl" is required when configuring ethermint derivation.')
+      }
       const explicit = resolveExplicitChainId()
       if (explicit !== undefined) assertValidEvmChainId(explicit)
       const advertised = resolveAdvertisedChainId()
       if (advertised !== undefined) assertValidEvmChainId(advertised)
     })
 
-    // Reject duplicate `--evm.evm-chain-id` flags regardless of extension order
+    // Reject conflicting `--evm.evm-chain-id` flags regardless of extension order
     // (checked synchronously on static args AND on full callback args at start).
     plan.validateStartArgs((args, { phase }) => {
       const explicit = resolveExplicitChainId()
-      if (explicit === undefined) return
+      const advertised = resolveAdvertisedChainId()
+      if (advertised === undefined && allowChainIdOverride) return
       const flagCount = args.filter(isEvmChainIdFlag).length
-      const maxAllowed = phase === 'static' ? 0 : 1
+      const maxAllowed = phase === 'resolved' && explicit !== undefined ? 1 : 0
       if (flagCount > maxAllowed) {
+        if (explicit !== undefined) {
+          throw new Error(
+            `evmChainId cannot be combined with ${EVM_CHAIN_ID_FLAG} in startArgs.`,
+          )
+        }
+        if (allowChainIdOverride) {
+          throw new Error(
+            `${EVM_CHAIN_ID_FLAG} cannot be passed in startArgs when defaultChainId (${advertised}) is configured; pass the evmChainId parameter instead.`,
+          )
+        }
         throw new Error(
-          `evmChainId cannot be combined with ${EVM_CHAIN_ID_FLAG} in startArgs.`,
+          `${EVM_CHAIN_ID_FLAG} cannot be passed in startArgs when EVM chain ID overrides are disabled.`,
         )
       }
     })

@@ -6,7 +6,6 @@ import type {
   ChainDefaults,
   GenesisHook,
   Instance as CosmosInstance,
-  Patch,
   ReadinessContext,
   RuntimeContext,
   TomlContext,
@@ -25,6 +24,14 @@ export type ReservedInstanceKeys = keyof CosmosInstance
 export type SafeExtensionInstance<T extends Record<string, unknown>> =
   Extract<keyof T, ReservedInstanceKeys> extends never ? T : never
 
+type IsExactRecord<T> =
+  (<U>() => U extends T ? 1 : 2) extends (<U>() => U extends Record<string, unknown> ? 1 : 2)
+    ? true
+    : false
+
+type NormalizedExtensionInstance<T extends Record<string, unknown>> =
+  IsExactRecord<T> extends true ? {} : SafeExtensionInstance<T>
+
 export type ChainPlan = {
   /** Apply default identity/denom values (overridden by explicit user params). */
   defaults(values: ChainDefaults): void
@@ -39,7 +46,7 @@ export type ChainPlan = {
   /** Register a genesis hook that runs before `add-genesis-account` / `gentx`. */
   beforeGentx(hook: GenesisHook): void
   /** Register a genesis hook that runs after `collect-gentxs` / validator setup. */
-  afterGentx(hook: GenesisHook): void
+  afterGentx(hook: GenesisHook, options?: { afterUserPatch?: boolean }): void
   /** Register a `config.toml` patch (required by default; pass `{ optional: true }` for SDK-optional keys). */
   configToml(
     patch: TomlPatch | ((context: TomlContext) => TomlPatch),
@@ -106,7 +113,6 @@ export type DeclarativeExtension = {
     beforeGentx?: GenesisHook
     afterGentx?: GenesisHook
   }
-  patch?: Patch
   configToml?: TomlPatch | ((context: TomlContext) => TomlPatch)
   appToml?: TomlPatch | ((context: TomlContext) => TomlPatch)
   startArgs?: string[] | ((context: RuntimeContext) => string[])
@@ -133,7 +139,7 @@ export function extension<
   setup: (
     context: ExtensionContext<ExtraParams>,
   ) => ExtensionReturn<SafeExtensionInstance<ExtraInstance>>,
-): Extension<ExtraParams, SafeExtensionInstance<ExtraInstance>, OmitParams>
+): Extension<ExtraParams, NormalizedExtensionInstance<ExtraInstance>, OmitParams>
 export function extension<
   ExtraParams extends Record<string, unknown> = {},
   ExtraInstance extends Record<string, unknown> = {},
@@ -153,11 +159,8 @@ export function extension<
       if (specOrSetup.genesisCommand) plan.setGenesisCommand(specOrSetup.genesisCommand)
       if (specOrSetup.genesis?.beforeGentx) plan.beforeGentx(specOrSetup.genesis.beforeGentx)
       if (specOrSetup.genesis?.afterGentx) plan.afterGentx(specOrSetup.genesis.afterGentx)
-      if (specOrSetup.patch?.genesis) plan.afterGentx(specOrSetup.patch.genesis)
       if (specOrSetup.configToml) plan.configToml(specOrSetup.configToml)
-      if (specOrSetup.patch?.configToml) plan.configToml(specOrSetup.patch.configToml)
       if (specOrSetup.appToml) plan.appToml(specOrSetup.appToml)
-      if (specOrSetup.patch?.appToml) plan.appToml(specOrSetup.patch.appToml)
       if (specOrSetup.startArgs) plan.startArgs(specOrSetup.startArgs)
       if (specOrSetup.runtime) plan.runtime(specOrSetup.runtime)
       if (specOrSetup.readiness) plan.readiness(specOrSetup.readiness)

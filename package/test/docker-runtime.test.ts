@@ -169,6 +169,74 @@ describe('Evm.cosmos chain identity', () => {
 
     expect(() => chain()).not.toThrow()
   })
+
+  it.each([
+    ['xplad', Instance.xplad, 37, ['--evm.evm-chain-id=2']],
+    ['xplad', Instance.xplad, 37, ['--evm.evm-chain-id', '2']],
+    ['evmd', Instance.evmd, 262144, ['--evm.evm-chain-id=2']],
+    ['evmd', Instance.evmd, 262144, ['--evm.evm-chain-id', '2']],
+  ] as const)(
+    'rejects raw --evm.evm-chain-id on %s when defaultChainId (%i) is configured: %j',
+    (_label, factory, defaultId, startArgs) => {
+      const extended = factory.extend(Cosmos.extension({ startArgs: [...startArgs] }))
+      expect(() => extended()).toThrow(
+        `--evm.evm-chain-id cannot be passed in startArgs when defaultChainId (${defaultId}) is configured`,
+      )
+    },
+  )
+
+  it('allows explicit evmChainId overrides on defaultChainId chains', () => {
+    const instance = Instance.xplad({ evmChainId: 2 })
+    expect(instance.evmChainId).toBe(2)
+  })
+
+  it.each([
+    ['--evm.evm-chain-id=2'],
+    ['--evm.evm-chain-id', '2'],
+  ])(
+    'rejects raw --evm.evm-chain-id when defaultChainId is set and overrides are disabled: %j',
+    (...startArgs) => {
+      const chain = Cosmos.define({
+        binary: 'custom-evmd',
+        name: 'custom-evmd',
+        defaultImage: 'registry/custom-evmd:v1',
+        startArgs,
+      }).extend(Evm.cosmos({ defaultChainId: 42, allowChainIdOverride: false }))
+
+      expect(() => chain()).toThrow(/EVM chain ID overrides are disabled/)
+    },
+  )
+})
+
+describe('cronosd chain identity', () => {
+  it('derives evmChainId from default and custom Ethermint chainIds', () => {
+    expect(Instance.cronosd({ binary: 'cronosd' }).evmChainId).toBe(25)
+    expect(Instance.cronosd({ binary: 'cronosd', chainId: 'cronostestnet_338-3' }).evmChainId).toBe(338)
+  })
+
+  it('enforces the 48-character Ethermint chainId length limit', () => {
+    const maxLenId = `${'a'.repeat(43)}_25-1`
+    expect(maxLenId).toHaveLength(48)
+    expect(Instance.cronosd({ binary: 'cronosd', chainId: maxLenId }).evmChainId).toBe(25)
+
+    const tooLongId = `${'a'.repeat(44)}_25-1`
+    expect(tooLongId).toHaveLength(49)
+    expect(() => Instance.cronosd({ binary: 'cronosd', chainId: tooLongId })).toThrow(
+      /at most 48 characters/,
+    )
+  })
+
+  it('rejects malformed Ethermint chainIds', () => {
+    expect(() => Instance.cronosd({ binary: 'cronosd', chainId: 'not-valid' })).toThrow(
+      /invalid Ethermint chainId/,
+    )
+  })
+
+  it('rejects derived EVM chain IDs exceeding Number.MAX_SAFE_INTEGER', () => {
+    expect(() =>
+      Instance.cronosd({ binary: 'cronosd', chainId: 'cronos_9007199254740992-1' }),
+    ).toThrow(/exceeds Number\.MAX_SAFE_INTEGER/)
+  })
 })
 
 describe('container-first default images', () => {

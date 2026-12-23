@@ -105,6 +105,32 @@ describe('generateHermesConfig', () => {
     }
   });
 
+  it('rejects unsupported derivation types and ethermint derivation without pkTypeUrl', () => {
+    expect(() =>
+      generateHermesConfig({
+        chains: [fakeChain({ derivation: { type: 'custom', hdPath: "m/44'/999'/0'/0/0" } })],
+        gasPrice: '0.025',
+        telemetryPort: 3001,
+      }),
+    ).toThrow(/unsupported derivation type "custom"/);
+
+    expect(() =>
+      generateHermesConfig({
+        chains: [fakeChain({ derivation: { type: 'ethermint', hdPath: "m/44'/60'/0'/0/0" } })],
+        gasPrice: '0.025',
+        telemetryPort: 3001,
+      }),
+    ).toThrow(/uses ethermint derivation without pkTypeUrl/);
+
+    expect(() =>
+      generateHermesConfig({
+        chains: [fakeChain({ derivation: { type: 'ethermint', hdPath: "m/44'/60'/0'/0/0", pkTypeUrl: '   ' } })],
+        gasPrice: '0.025',
+        telemetryPort: 3001,
+      }),
+    ).toThrow(/uses ethermint derivation without pkTypeUrl/);
+  });
+
   it.skipIf(!hasRealHermes())('passes `hermes config validate`', () => {
     const configPath = path.join(makeTempDir('starskiff-hermes-val-'), 'config.toml');
     fs.writeFileSync(configPath, generateHermesConfig({

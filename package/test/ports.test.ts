@@ -1,34 +1,33 @@
 import net from 'node:net'
 import { describe, expect, it, vi } from 'vitest'
-import { findFreePorts } from '../src/index.js'
 import { allocatePorts, assertValidPort } from '../src/ports.js'
 
-describe('findFreePorts', () => {
-  it('returns distinct ports', async () => {
-    const ports = await findFreePorts()
-    const values = [
-      ports.rpc,
-      ports.grpc,
-      ports.api,
-      ports.p2p,
-      ports.grpcWeb,
-      ports.pprof,
-    ]
+const BASE_PORT_SPECS = {
+  rpc: undefined,
+  grpc: undefined,
+  api: undefined,
+  p2p: undefined,
+  grpcWeb: undefined,
+  pprof: undefined,
+}
 
-    expect(new Set(values).size).toBe(values.length)
-    expect(ports.evm).toBeUndefined()
+describe('allocatePorts', () => {
+  it('returns distinct ports for omitted base specs', async () => {
+    const allocation = await allocatePorts(BASE_PORT_SPECS)
+    try {
+      const values = Object.values(allocation.ports)
+      expect(values).toHaveLength(6)
+      expect(new Set(values).size).toBe(values.length)
+      expect(allocation.ports.evm).toBeUndefined()
+    } finally {
+      allocation.release()
+    }
   })
 
-  it('returns ports that are all bindable', async () => {
-    const ports = await findFreePorts()
-    const values = [
-      ports.rpc,
-      ports.grpc,
-      ports.api,
-      ports.p2p,
-      ports.grpcWeb,
-      ports.pprof,
-    ]
+  it('returns ports that are all bindable after release', async () => {
+    const allocation = await allocatePorts(BASE_PORT_SPECS)
+    const values = Object.values(allocation.ports)
+    allocation.release()
 
     for (const port of values) {
       await new Promise<void>((resolve, reject) => {
@@ -41,20 +40,16 @@ describe('findFreePorts', () => {
     }
   })
 
-  it('adds a distinct evm port when opts.evm is set', async () => {
-    const ports = await findFreePorts({ evm: true })
-    const values = [
-      ports.rpc,
-      ports.grpc,
-      ports.api,
-      ports.p2p,
-      ports.grpcWeb,
-      ports.pprof,
-      ports.evm,
-    ]
-
-    expect(ports.evm).toBeTypeOf('number')
-    expect(new Set(values).size).toBe(values.length)
+  it('adds a distinct evm port when requested', async () => {
+    const allocation = await allocatePorts({ ...BASE_PORT_SPECS, evm: undefined })
+    try {
+      const values = Object.values(allocation.ports)
+      expect(allocation.ports.evm).toBeTypeOf('number')
+      expect(values).toHaveLength(7)
+      expect(new Set(values).size).toBe(values.length)
+    } finally {
+      allocation.release()
+    }
   })
 
   it('closes ports grabbed before a later allocation fails', async () => {
@@ -95,16 +90,14 @@ describe('findFreePorts', () => {
       .mockReturnValueOnce(failingServer)
 
     try {
-      await expect(findFreePorts()).rejects.toThrow('forced bind failure')
+      await expect(allocatePorts(BASE_PORT_SPECS)).rejects.toThrow('forced bind failure')
       expect(first.close).toHaveBeenCalledOnce()
       expect(second.close).toHaveBeenCalledOnce()
     } finally {
       createServer.mockRestore()
     }
   })
-})
 
-describe('allocatePorts', () => {
   it('keeps explicit ports and auto-allocates omitted ports', async () => {
     const allocation = await allocatePorts({
       rpc: 26657,
