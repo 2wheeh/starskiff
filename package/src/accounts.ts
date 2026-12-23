@@ -11,7 +11,7 @@ export type TestAccount = {
 /**
  * A handful of well-known, publicly-documented BIP39 test mnemonics used
  * throughout the Cosmos/EVM test ecosystems, with addresses pre-derived for
- * the "cosmos" bech32 prefix (the `cosmosBase` default) at the default HD
+ * the "cosmos" bech32 prefix (the `Cosmos.define` default) at the default HD
  * path. Handy for quickly funding genesis accounts without deriving anything
  * yourself.
  *
