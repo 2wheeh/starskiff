@@ -204,17 +204,29 @@ export const hermes = define((parameters: HermesParameters) => {
           }
 
           let drainTimer: ReturnType<typeof setTimeout> | undefined;
+          let exited = false;
           const proc = child.process;
+          const armDrainTimer = () => {
+            if (drainTimer || !proc) return;
+            drainTimer = setTimeout(() => {
+              proc.stdout?.destroy();
+              proc.stderr?.destroy();
+            }, 50);
+            drainTimer.unref();
+          };
+          const onAbort = () => {
+            if (exited) {
+              armDrainTimer();
+            }
+          };
+          commandSignal.addEventListener('abort', onAbort, { once: true });
           const setupExited = proc
             ? new Promise<void>((done) => {
                 proc.once('exit', () => {
+                  exited = true;
                   done();
                   if (commandSignal.aborted) {
-                    drainTimer = setTimeout(() => {
-                      proc.stdout?.destroy();
-                      proc.stderr?.destroy();
-                    }, 50);
-                    drainTimer.unref();
+                    armDrainTimer();
                   }
                 });
                 proc.once('error', () => { if (proc.pid === undefined) done(); });
@@ -234,6 +246,7 @@ export const hermes = define((parameters: HermesParameters) => {
             );
           } finally {
             clearTimeout(drainTimer);
+            commandSignal.removeEventListener('abort', onAbort);
             for (const rl of readers) rl.close();
             if (attempt.activeSetup === setupExited) attempt.activeSetup = undefined;
             if (handshakeType && !signal.aborted) {
@@ -246,6 +259,11 @@ export const hermes = define((parameters: HermesParameters) => {
           }
 
           checkActive();
+          if (commandSignal.aborted) {
+            throw new Error(
+              `hermes ${args.join(' ')} timed out while draining output (attempt ${attemptIndex + 1}/${retries + 1})`,
+            );
+          }
           if (result.exitCode !== 0 || child.signalCode !== null) {
             throw new Error(
               `hermes ${args.join(' ')} failed (exit ${result.exitCode ?? null}, signal ${child.signalCode}, attempt ${attemptIndex + 1}/${retries + 1}):\n${result.stderr}\n${result.stdout}`,
