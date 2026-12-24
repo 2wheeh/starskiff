@@ -36,14 +36,14 @@ const MAROO_EAS_INDEXER_CONTRACT = 'maroo1zqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqg6dp7qp
 
 /** Unit tests for `patchMaroodGenesis` — see marood.ts for the rationale. */
 
-/** Bare-`marood init`-shaped genesis: every touched module present but unseeded. */
+/** Bare-`marood init`-shaped genesis (v0.12): every touched module present but unseeded. */
 function fixtureGenesis(): Cosmos.Genesis {
   return {
     app_state: {
       gov: { params: { min_deposit: [{ denom: 'aatom' }] } },
       bank: { denom_metadata: [] },
       evm: { params: { evm_denom: 'aatom' }, preinstalls: [] },
-      okrw: { params: { mint_denom: 'aokrw', minter_address: '' } },
+      okrw: { params: { minter_address: '' } },
       pcl: { params: { policy_admin: '', entrypoints: [] } },
       eas: { params: { schema_registry_contract: '', eas_contract: '', indexer_contract: '' } },
       agent: { params: { identity_registry_address: '', reputation_registry_address: '' } },
@@ -67,17 +67,28 @@ describe('patchMaroodGenesis', () => {
     expect(appState.eas.params.indexer_contract).toBe(MAROO_EAS_INDEXER_CONTRACT);
 
     expect(appState.pcl.params.entrypoints).toEqual([...MAROO_DEFAULT_PCL_ENTRYPOINTS]);
-    expect(appState.okrw.params.mint_denom).toBe(MAROO_NETWORKS.testnet.feeDenom);
+    expect(appState.okrw.params).not.toHaveProperty('mint_denom');
   });
 
-  it('flips okrw.params.mint_denom to the network preset fee denom (mainnet aokrw / testnet atokrw)', () => {
+  it('does not add okrw.params.mint_denom on v0.12 genesis, but flips it when present on older genesis', () => {
     for (const network of ['mainnet', 'testnet'] as const) {
-      const result = patchMaroodGenesis(fixtureGenesis(), {
+      const privacy = network === 'testnet' ? privacyGenesis : mainnetPrivacyGenesis;
+
+      const v12 = patchMaroodGenesis(fixtureGenesis(), {
         preset: MAROO_NETWORKS[network],
-        privacyGenesis: network === 'testnet' ? privacyGenesis : mainnetPrivacyGenesis,
+        privacyGenesis: privacy,
         preinstalls: MAROO_PREINSTALLS,
       });
-      expect((result.app_state as any).okrw.params.mint_denom).toBe(MAROO_NETWORKS[network].feeDenom);
+      expect((v12.app_state as any).okrw.params).not.toHaveProperty('mint_denom');
+
+      const legacyGenesis = fixtureGenesis();
+      (legacyGenesis.app_state as any).okrw.params.mint_denom = 'aokrw';
+      const legacy = patchMaroodGenesis(legacyGenesis, {
+        preset: MAROO_NETWORKS[network],
+        privacyGenesis: privacy,
+        preinstalls: MAROO_PREINSTALLS,
+      });
+      expect((legacy.app_state as any).okrw.params.mint_denom).toBe(MAROO_NETWORKS[network].feeDenom);
     }
   });
 
@@ -133,9 +144,9 @@ describe('patchMaroodGenesis', () => {
       preinstalls: MAROO_PREINSTALLS,
     });
     const result = applyGenesisPatch(seeded, (genesis) => {
-      genesis.app_state.okrw!.params.mint_denom = 'custom_denom';
+      genesis.app_state.agent!.params.identity_registry_address = 'maroo1customregistryaddress00000000000';
     });
-    expect(result.app_state.okrw!.params.mint_denom).toBe('custom_denom');
+    expect(result.app_state.agent!.params.identity_registry_address).toBe('maroo1customregistryaddress00000000000');
   });
 
   it('overrides the default pcl entrypoints when provided', () => {
@@ -237,8 +248,9 @@ describe('fresh Privacy V4 input', () => {
 });
 
 describe('maroo runtime defaults', () => {
-  it('enables registered precompiles without the retired IBC and Bank contracts', () => {
-    for (const suffix of ['0802', '0804', '0807']) {
+  it('enables registered static precompiles without Osaka-native P256 or retired IBC/Bank contracts', () => {
+    expect(MAROO_DEFAULT_PRECOMPILES).toHaveLength(10);
+    for (const suffix of ['0100', '0802', '0804', '0807']) {
       expect(MAROO_DEFAULT_PRECOMPILES.some((address) => address.endsWith(suffix))).toBe(false);
     }
   });

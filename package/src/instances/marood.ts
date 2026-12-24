@@ -53,9 +53,8 @@ export const MAROO_NETWORKS: Record<MaroodNetwork, MaroodNetworkPreset> = {
   },
 }
 
-/** Default active static precompiles for marood (without Vesting, ICS20, Bank, ICS02). */
+/** Default active static precompiles for marood (without Vesting, ICS20, Bank, ICS02; P256 is native in Osaka). */
 export const MAROO_DEFAULT_PRECOMPILES: readonly string[] = [
-  '0x0000000000000000000000000000000000000100', // P256
   '0x0000000000000000000000000000000000000400', // Bech32
   '0x0000000000000000000000000000000000000800', // Staking
   '0x0000000000000000000000000000000000000801', // Distribution
@@ -222,7 +221,9 @@ export function patchMaroodGenesis(genesis: Cosmos.Genesis, opts: PatchMaroodGen
 
   const okrw = genesis.app_state.okrw
   if (okrw?.params) {
-    okrw.params.mint_denom = feeDenom
+    // Maroo v0.12 removed okrw.params.mint_denom (OKRW now derives its denom
+    // from evm.params.evm_denom); only patch it when present on older genesis.
+    if ('mint_denom' in okrw.params) okrw.params.mint_denom = feeDenom
     if (minterAddress) okrw.params.minter_address = minterAddress
   }
 
@@ -302,7 +303,7 @@ const marooDomainExtension = Cosmos.extension<MaroodDomainParameters>(({ params,
 })
 
 /**
- * Defines a marood (maroo v0.11) instance — split bond/fee denom model
+ * Defines a marood (maroo v0.12) instance — split bond/fee denom model
  * (`(at)maroo` / `a(t)okrw`), private node source (requires `image` or `binary`),
  * Privacy V4 genesis, and maroo preinstalls/precompiles.
  */
