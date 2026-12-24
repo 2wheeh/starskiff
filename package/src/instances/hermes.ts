@@ -84,7 +84,9 @@ function parseGasPrice(gasPrice: string): number {
  *
  * @example
  * ```ts
- * const relayer = Instance.hermes({
+ * import { hermes } from 'starskiff/hermes'
+ *
+ * const relayer = hermes({
  *   channels: [[chainA, chainB], [chainB, chainC]],
  *   mnemonic: RELAYER_MNEMONIC,
  * })

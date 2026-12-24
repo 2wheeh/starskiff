@@ -38,7 +38,7 @@ jobs:
         run: pnpm test:package
 
       - name: Smoke ESM export
-        run: node --input-type=module --eval "await import('./package/dist/index.js')"
+        run: node --input-type=module --eval "await import('./package/dist/index.js'); await import('./package/dist/hermes.js')"
 
       - name: Unit & Smoke tests
         run: pnpm test:unit
@@ -113,6 +113,9 @@ jobs:
 
       - name: Integration tests
         run: pnpm test:integration
+
+      - name: IBC relayer tests
+        run: pnpm test:ibc
 
       # Feature project tests whose deps exist on CI: the *-docker suites pull
       # public images (xplad/mantra official, xrplevm amd64-only — fine on
