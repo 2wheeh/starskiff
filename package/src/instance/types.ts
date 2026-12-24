@@ -47,10 +47,6 @@ export type InstanceOptions = {
   timeout?: number
 }
 
-export type InstanceStartOptions = {
-  port?: number | undefined
-}
-
 export type InstanceStartDiagnostics = {
   /** Human-readable startup phase, such as `init` or `readiness`. */
   phase: string
@@ -78,7 +74,7 @@ export type InstanceDefinition = {
   name: string
   host: string
   port: number
-  start(options: InstanceStartOptions, context: InstanceStartContext): Promise<void>
+  start(context: InstanceStartContext): Promise<void>
   stop(context: InstanceStopContext): Promise<void>
 }
 

@@ -178,7 +178,7 @@ describe('Evm.cosmos chain identity', () => {
   ] as const)(
     'rejects raw --evm.evm-chain-id on %s when defaultChainId (%i) is configured: %j',
     (_label, factory, defaultId, startArgs) => {
-      const extended = factory.extend(Cosmos.extension({ startArgs: [...startArgs] }))
+      const extended = factory.extend({ startArgs: [...startArgs] })
       expect(() => extended()).toThrow(
         `--evm.evm-chain-id cannot be passed in startArgs when defaultChainId (${defaultId}) is configured`,
       )

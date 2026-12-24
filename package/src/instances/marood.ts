@@ -112,14 +112,7 @@ const PRIVACY_ZK_PREFLIGHT_MODE_ENV = 'CLAIRVEIL_PRIVACY_ZK_PREFLIGHT_MODE'
 const PRIVACY_ZK_RUNTIME_ENVIRONMENT_ENV = 'CLAIRVEIL_PRIVACY_ZK_RUNTIME_ENVIRONMENT'
 const MAROO_PRIVACY_PRECOMPILE = 'maroo1zqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqt575gw7'
 
-/** Configures artifact access and keeps init independent of inherited genesis paths. */
-export function resolveMaroodPrivacyZkRuntime(
-  artifacts: MaroodPrivacyZkArtifacts | undefined,
-  containerRuntime: boolean,
-): RuntimeOptions {
-  const unsetEnvironment = ['MAROO_PRIVACY_GENESIS']
-  if (!artifacts) return { unsetEnvironment }
-
+function assertValidPrivacyZkArtifactsDir(artifacts: MaroodPrivacyZkArtifacts): void {
   if (typeof artifacts.directory !== 'string' || !path.isAbsolute(artifacts.directory)) {
     throw new Error('marood: privacyZkArtifacts.directory must be an absolute host path.')
   }
@@ -135,6 +128,17 @@ export function resolveMaroodPrivacyZkRuntime(
       `marood: privacyZkArtifacts.directory is not an existing directory: ${artifacts.directory}`,
     )
   }
+}
+
+/** Configures artifact access and keeps init independent of inherited genesis paths. */
+export function resolveMaroodPrivacyZkRuntime(
+  artifacts: MaroodPrivacyZkArtifacts | undefined,
+  containerRuntime: boolean,
+): RuntimeOptions {
+  const unsetEnvironment = ['MAROO_PRIVACY_GENESIS']
+  if (!artifacts) return { unsetEnvironment }
+
+  assertValidPrivacyZkArtifactsDir(artifacts)
 
   const artifactDirectory = containerRuntime
     ? PRIVACY_ZK_CONTAINER_DIRECTORY
@@ -189,15 +193,12 @@ export function patchMaroodGenesis(genesis: Cosmos.Genesis, opts: PatchMaroodGen
 
   const evm = genesis.app_state.evm
   if (evm?.params) {
-    evm.preinstalls = [...preinstalls]
+    evm.preinstalls = preinstalls.map((contract) => ({ ...contract }))
   }
 
   const okrw = genesis.app_state.okrw
-  if (okrw?.params) {
-    // Maroo v0.12 removed okrw.params.mint_denom (OKRW now derives its denom
-    // from evm.params.evm_denom); only patch it when present on older genesis.
-    if ('mint_denom' in okrw.params) okrw.params.mint_denom = feeDenom
-    if (minterAddress) okrw.params.minter_address = minterAddress
+  if (okrw?.params && minterAddress) {
+    okrw.params.minter_address = minterAddress
   }
 
   const pcl = genesis.app_state.pcl
@@ -233,7 +234,11 @@ export function patchMaroodGenesis(genesis: Cosmos.Genesis, opts: PatchMaroodGen
   return genesis
 }
 
-const marooDomainExtension = Cosmos.extension<MaroodDomainParameters>(({ params, plan }) => {
+const marooExtension = Cosmos.extension<
+  MaroodDomainParameters & Omit<Evm.CosmosEvmParameters, 'evmChainId'>,
+  Evm.EndpointInstance<true>
+>((ctx) => {
+  const { params, plan } = ctx
   const preset = MAROO_NETWORKS[params.network ?? 'testnet']
   const {
     privacyGenesis,
@@ -244,35 +249,54 @@ const marooDomainExtension = Cosmos.extension<MaroodDomainParameters>(({ params,
     entrypoints,
   } = params
 
+  if ('evmChainId' in params && (params as { evmChainId?: unknown }).evmChainId !== undefined) {
+    throw new Error('marood: evmChainId is determined by "network" and cannot be overridden.')
+  }
   if (typeof privacyGenesis !== 'string' || !path.isAbsolute(privacyGenesis)) {
     throw new Error('marood: privacyGenesis must be an absolute host path to a fresh Privacy V4 JSON file.')
   }
 
-  const privacyZkRuntime = resolveMaroodPrivacyZkRuntime(
-    privacyZkArtifacts,
-    Boolean(plan.context().image),
-  )
-
-  plan.defaults({
-    chainId: preset.chainId,
-    denom: preset.bondDenom,
-    displayDenom: preset.displayDenom,
-    currencySymbol: preset.symbol,
-    currencyName: preset.currencyName,
-    minimumGasPrices: `0${preset.feeDenom}`,
+  plan.configure({
+    defaults: {
+      chainId: preset.chainId,
+      denom: preset.bondDenom,
+      feeDenom: preset.feeDenom,
+      minimumGasPrices: `0${preset.feeDenom}`,
+    },
+    validate: (resolved) => {
+      if (resolved.feeDenom !== preset.feeDenom) {
+        throw new Error(
+          `marood: feeDenom must remain "${preset.feeDenom}" for network "${params.network ?? 'testnet'}", got "${resolved.feeDenom}".`,
+        )
+      }
+      if (privacyZkArtifacts) {
+        assertValidPrivacyZkArtifactsDir(privacyZkArtifacts)
+      }
+    },
+    runtime: ({ isContainer }) => resolveMaroodPrivacyZkRuntime(privacyZkArtifacts, isContainer),
+    genesis: {
+      beforeGentx: (genesis) =>
+        patchMaroodGenesis(genesis, {
+          preset,
+          preinstalls,
+          privacyGenesis,
+          policyAdmin,
+          minterAddress,
+          entrypoints,
+        }),
+    },
   })
-  plan.override({ feeDenom: preset.feeDenom })
-  plan.runtime(privacyZkRuntime)
-  plan.beforeGentx((genesis) =>
-    patchMaroodGenesis(genesis, {
-      preset,
-      preinstalls,
-      privacyGenesis,
-      policyAdmin,
-      minterAddress,
-      entrypoints,
-    }),
-  )
+
+  return Evm.cosmos({
+    chainId: preset.evmChainId,
+    precompiles: MAROO_DEFAULT_PRECOMPILES,
+    denomMetadata: {
+      display: preset.displayDenom,
+      symbol: preset.symbol,
+      name: preset.currencyName,
+    },
+    allowChainIdOverride: false,
+  }).setup(ctx)
 })
 
 /**
@@ -287,23 +311,12 @@ export const marood = Cosmos.define({
     prefix: 'maroo',
     decimals: 18,
   },
-})
-  .extend(marooDomainExtension)
-  .extend(
-    Evm.cosmos({
-      precompiles: MAROO_DEFAULT_PRECOMPILES,
-      allowChainIdOverride: false,
-      chainId: ({ feeDenom }) =>
-        feeDenom === MAROO_NETWORKS.mainnet.feeDenom
-          ? MAROO_NETWORKS.mainnet.evmChainId
-          : MAROO_NETWORKS.testnet.evmChainId,
-    }),
-  )
-  .withMeta({
+  meta: {
     networks: MAROO_NETWORKS,
     defaultPrecompiles: MAROO_DEFAULT_PRECOMPILES,
     preinstalls: MAROO_PREINSTALLS,
     defaultPclEntrypoints: MAROO_DEFAULT_PCL_ENTRYPOINTS,
-  })
+  },
+}).extend(marooExtension)
 
 export type MaroodParameters = Parameters<typeof marood>[0]

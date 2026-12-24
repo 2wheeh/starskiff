@@ -2,7 +2,6 @@ export { define, type ChainFactory } from './define.js'
 export {
   extension,
   type ChainPlan,
-  type DeclarativeExtension,
   type Extension,
   type ExtensionContext,
 } from './extension.js'
@@ -10,13 +9,12 @@ export type {
   Account,
   AccountDerivation,
   BaseParameters,
+  ChainConfig,
   ChainContext,
   ChainDefaults,
   CosmosRuntimeOptions as RuntimeOptions,
-  DeepPartial,
   DefineOptions,
   DerivationOverride,
-  DistributiveOmit,
   Genesis,
   GenesisAppState,
   GenesisHook,
