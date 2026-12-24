@@ -43,7 +43,10 @@ export function ethermint(
     const resolveChainId = () =>
       typeof chainId === 'function' ? chainId(plan.context()) : chainId
 
-    plan.validate(() => {
+    plan.validate((ctx) => {
+      if (ctx.derivation.type === 'ethermint' && !ctx.derivation.pkTypeUrl) {
+        throw new Error('derivation: "pkTypeUrl" is required when configuring ethermint derivation.')
+      }
       const resolved = resolveChainId()
       if (resolved !== undefined) assertValidEvmChainId(resolved)
     })

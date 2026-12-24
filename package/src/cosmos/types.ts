@@ -99,23 +99,17 @@ export type Account = {
 }
 
 /** Resolved key derivation metadata advertised by a chain instance (e.g. for Hermes). */
-export type AccountDerivation =
-  | {
-      type: 'cosmos'
-      hdPath: string
-    }
-  | {
-      type: 'ethermint'
-      hdPath: string
-      pkTypeUrl: string
-    }
-
-/** Partial derivation override accepted on chain parameters. */
-export type DerivationOverride = {
-  type?: 'cosmos' | 'ethermint'
-  hdPath?: string
+export type AccountDerivation = {
+  /** Key derivation scheme identifier (e.g. `'cosmos'`, or extension-supplied schemes). */
+  type: string
+  /** BIP-44 HD path used for key derivation. */
+  hdPath: string
+  /** Optional proto Any type URL for custom public key types. */
   pkTypeUrl?: string
 }
+
+/** Partial derivation override accepted on chain parameters. */
+export type DerivationOverride = Partial<AccountDerivation>
 
 /** Explicit port overrides for a Cosmos SDK chain. Any omitted port is auto-allocated on `start()`. */
 export type Ports = {
@@ -199,6 +193,7 @@ export type ChainContext = {
   currencyName: string | undefined
   prefix: string
   decimals: number
+  derivation: AccountDerivation
   validatorBalance: string
   validatorStake: string
   minimumGasPrices: string | undefined

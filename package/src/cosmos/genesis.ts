@@ -77,7 +77,8 @@ export function patchDenom(genesis: Genesis, bondDenom: string, feeDenom: string
   }
   if (genesis.app_state.gov?.deposit_params?.min_deposit?.[0]) {
     genesis.app_state.gov.deposit_params.min_deposit[0].denom = feeDenom
-  } else if (genesis.app_state.gov?.params?.min_deposit?.[0]) {
+  }
+  if (genesis.app_state.gov?.params?.min_deposit?.[0]) {
     genesis.app_state.gov.params.min_deposit[0].denom = feeDenom
   }
   if (genesis.app_state.gov?.params?.expedited_min_deposit?.[0]) {
