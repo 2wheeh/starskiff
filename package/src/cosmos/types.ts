@@ -22,7 +22,14 @@ export type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omi
  * Field names follow cosmos-sdk proto JSON representation (snake_case).
  */
 export type GenesisAppState = {
-  staking?: { params?: { bond_denom: string; [k: string]: any }; [k: string]: any }
+  staking?: {
+    params?: {
+      bond_denom: string
+      key_rotation_fee?: { denom: string; [k: string]: any }
+      [k: string]: any
+    }
+    [k: string]: any
+  }
   mint?: { params?: { mint_denom: string; [k: string]: any }; [k: string]: any }
   crisis?: { constant_fee?: { denom: string; [k: string]: any }; [k: string]: any }
   gov?: {

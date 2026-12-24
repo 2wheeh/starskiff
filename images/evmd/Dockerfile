@@ -10,7 +10,7 @@
 #
 # Build via: docker buildx build --platform linux/amd64,linux/arm64 \
 #   --build-arg REF=<tag> --build-arg REPO=cosmos/evm ...
-ARG GO_VERSION=1.25.9
+ARG GO_VERSION=1.26.12
 ARG RUNTIME_BASE=gcr.io/distroless/base-debian12:nonroot
 
 FROM golang:${GO_VERSION}-bookworm AS builder
