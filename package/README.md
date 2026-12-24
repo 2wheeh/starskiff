@@ -59,7 +59,7 @@ Any instance also accepts a `binary` (local executable) or `image` (custom tag) 
 
 See the [CI guide](./../docs/src/pages/docs/guides/ci.mdx) for provisioning binaries on GitHub Actions.
 
-`Instance.marood` targets maroo v0.11 and also requires `privacyGenesis`
+`Instance.marood` targets maroo v0.12 and also requires `privacyGenesis`
 (fresh Privacy V4 JSON) and matching Clairveil v0.6.1 artifacts through
 `privacyZkArtifacts: { directory }`. Use absolute host paths; see
 [Chains](./../docs/src/pages/docs/chains.mdx) for an example.
