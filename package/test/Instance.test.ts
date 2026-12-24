@@ -731,4 +731,50 @@ describe('createProcess', () => {
     // Process must actually be dead after stop() returns.
     expect(() => process.kill(childPid!, 0)).toThrow();
   });
+
+  it('strips ANSI and VT control sequences from stdout and stderr', async () => {
+    const proc = createProcess('ansi-strip');
+    const emitter = mitt<EventTypes>();
+    let out = '', err = '';
+    const exited = new Promise<void>((r) => emitter.on('exit', () => r()));
+    emitter.on('stdout', (m) => { out += m; });
+    emitter.on('stderr', (m) => { err += m; });
+
+    await proc.start(
+      process.execPath,
+      ['-e', 'process.stdout.write("\\u001b[32mok\\u001b[0m"); process.stderr.write("\\u001b[31merr\\u001b[0m");'],
+      { emitter, resolver({ resolve }) { resolve(); } },
+    );
+    await exited;
+    expect([out, err]).toEqual(['ok', 'err']);
+  });
+
+  it('resolves stop() on child exit even when a grandchild inherits stdio pipes', async () => {
+    const proc = createProcess('grandchild-stdio', { killGracePeriod: 200 });
+    const emitter = mitt<EventTypes>();
+    let gcPid: number | undefined;
+
+    await proc.start(
+      process.execPath,
+      ['-e', `const gc = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 5000)'], { detached: true, stdio: ['ignore', process.stdout, process.stderr] }); process.stdout.write('PID=' + gc.pid + '\\n'); gc.unref(); setInterval(() => {}, 1000);`],
+      {
+        emitter,
+        resolver({ resolve }) {
+          const onOut = (m: string) => {
+            const match = m.match(/PID=(\d+)/);
+            if (match) { gcPid = Number(match[1]); emitter.off('stdout', onOut); resolve(); }
+          };
+          emitter.on('stdout', onOut);
+        },
+      },
+    );
+
+    try {
+      const start = Date.now();
+      await proc.stop();
+      expect(Date.now() - start).toBeLessThan(1500);
+    } finally {
+      if (gcPid) { try { process.kill(gcPid, 'SIGKILL'); } catch {} }
+    }
+  });
 });

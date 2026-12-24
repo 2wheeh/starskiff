@@ -84,13 +84,12 @@ export function createCommandRunner(options: CommandRunnerOptions): CommandRunne
       signal.throwIfAborted()
       const invocation = oneShotCommand(homeDir, args, runOptions.input !== undefined)
       try {
-        const result = x(invocation.command, invocation.args, {
+        const output = await x(invocation.command, invocation.args, {
           signal,
+          ...(runOptions.input !== undefined ? { stdin: runOptions.input } : {}),
           throwOnError: true,
           nodeOptions: { stdio: 'pipe', env: processEnvironment },
         })
-        if (runOptions.input !== undefined) result.process?.stdin?.end(runOptions.input)
-        const output = await result
         signal.throwIfAborted()
         return output
       } catch (error) {
