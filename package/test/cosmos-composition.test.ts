@@ -26,10 +26,15 @@ describe('cosmos genesis & decimals helpers', () => {
     })
   })
 
-  it('patches split bond/fee denoms including expedited_min_deposit', () => {
+  it('patches split bond/fee denoms including expedited_min_deposit and SDK v0.55+ key_rotation_fee', () => {
     const genesis: Cosmos.Genesis = {
       app_state: {
-        staking: { params: { bond_denom: 'stake' } },
+        staking: {
+          params: {
+            bond_denom: 'stake',
+            key_rotation_fee: { denom: 'stake', amount: '1000000' },
+          },
+        },
         mint: { params: { mint_denom: 'stake' } },
         crisis: { constant_fee: { denom: 'stake' } },
         gov: {
@@ -43,10 +48,20 @@ describe('cosmos genesis & decimals helpers', () => {
 
     patchDenom(genesis, 'atmaroo', 'atokrw')
     expect(genesis.app_state.staking?.params?.bond_denom).toBe('atmaroo')
+    expect(genesis.app_state.staking?.params?.key_rotation_fee?.denom).toBe('atmaroo')
     expect(genesis.app_state.mint?.params?.mint_denom).toBe('atmaroo')
     expect(genesis.app_state.crisis?.constant_fee?.denom).toBe('atokrw')
     expect(genesis.app_state.gov?.params?.min_deposit?.[0].denom).toBe('atokrw')
     expect(genesis.app_state.gov?.params?.expedited_min_deposit?.[0].denom).toBe('atokrw')
+
+    const legacy: Cosmos.Genesis = {
+      app_state: {
+        staking: { params: { bond_denom: 'stake' } },
+      },
+    }
+    patchDenom(legacy, 'atest', 'atest')
+    expect(legacy.app_state.staking?.params?.bond_denom).toBe('atest')
+    expect(legacy.app_state.staking?.params?.key_rotation_fee).toBeUndefined()
   })
 
   it('applies declarative object patches (deep-merging objects, replacing arrays) and void/returning callbacks', () => {
