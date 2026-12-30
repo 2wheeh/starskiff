@@ -31,7 +31,14 @@ export type ChainPlan = {
   /** Contribute declarative defaults, hooks, TOML patches, runtime options, readiness, or validators. */
   configure(spec: ChainConfig): void
   /** Register an additional TCP port (omitted/undefined → auto-allocated on start()). */
-  addPort(name: string, explicitPort?: number): () => number
+  addPort(
+    name: string,
+    explicitPort?: number,
+    options?: {
+      configTomlKeys?: readonly string[]
+      appTomlKeys?: readonly string[]
+    },
+  ): () => number
   /** Format `http://{host}:{port}` or throw an actionable error if unassigned before `start()`. */
   requireUrl(portName: string, label?: string): string
   /** Read current resolved chain identity snapshot (reflects all settled extensions). */

@@ -53,6 +53,7 @@ export const seid = Cosmos.define({
       'evm.http_port': port,
       'evm.ws_enabled': false,
     }),
+    appTomlKeys: ['evm.http_port'],
   }),
 )
 

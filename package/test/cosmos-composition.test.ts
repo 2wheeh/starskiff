@@ -1022,6 +1022,215 @@ describe('extension composition invariants', () => {
     expect(() => dupCustomPort()).toThrow(/duplicate port "custom"/)
   })
 
+  it('rejects user TOML patches that collide with managed port listener keys', () => {
+    expect(() =>
+      Instance.wasmd({ patch: { configToml: { 'rpc.laddr': 'tcp://0.0.0.0:36657' } } }),
+    ).toThrow('wasmd: patch.configToml cannot override managed listener key "rpc.laddr"; configure "ports.rpc" instead.')
+    expect(() =>
+      Instance.wasmd({ patch: { configToml: { 'p2p.laddr': 'tcp://0.0.0.0:36656' } } }),
+    ).toThrow('wasmd: patch.configToml cannot override managed listener key "p2p.laddr"; configure "ports.p2p" instead.')
+    expect(() =>
+      Instance.wasmd({ patch: { configToml: { 'rpc.pprof_laddr': 'localhost:6061' } } }),
+    ).toThrow('wasmd: patch.configToml cannot override managed listener key "rpc.pprof_laddr"; configure "ports.pprof" instead.')
+    expect(() =>
+      Instance.wasmd({ patch: { configToml: { 'rpc.pprof-laddr': 'localhost:6061' } } }),
+    ).toThrow('wasmd: patch.configToml cannot override managed listener key "rpc.pprof-laddr"; configure "ports.pprof" instead.')
+
+    expect(() =>
+      Instance.wasmd({ patch: { appToml: { 'api.address': 'tcp://0.0.0.0:11317' } } }),
+    ).toThrow('wasmd: patch.appToml cannot override managed listener key "api.address"; configure "ports.api" instead.')
+    expect(() =>
+      Instance.wasmd({ patch: { appToml: { 'grpc.address': '0.0.0.0:19090' } } }),
+    ).toThrow('wasmd: patch.appToml cannot override managed listener key "grpc.address"; configure "ports.grpc" instead.')
+    expect(() =>
+      Instance.wasmd({ patch: { appToml: { 'grpc-web.address': '0.0.0.0:19091' } } }),
+    ).toThrow('wasmd: patch.appToml cannot override managed listener key "grpc-web.address"; configure "ports.grpcWeb" instead.')
+
+    expect(() =>
+      Instance.evmd({ patch: { appToml: { 'json-rpc.address': '0.0.0.0:9545' } } }),
+    ).toThrow('evmd: patch.appToml cannot override managed listener key "json-rpc.address"; configure "ports.evm" instead.')
+    expect(() =>
+      Instance.seid({ patch: { appToml: { 'evm.http_port': 9545 } } }),
+    ).toThrow('seid: patch.appToml cannot override managed listener key "evm.http_port"; configure "ports.evm" instead.')
+
+    expect(() =>
+      Instance.wasmd({ patch: { configToml: { 'rpc.laddr': undefined as any } } }),
+    ).not.toThrow()
+    expect(() =>
+      Instance.evmd({ patch: { appToml: { 'json-rpc.address': undefined as any } } }),
+    ).not.toThrow()
+
+    expect(() =>
+      Instance.wasmd({
+        patch: {
+          configToml: { 'consensus.timeout_commit': '250ms' },
+          appToml: { 'api.swagger': true },
+        },
+      }),
+    ).not.toThrow()
+    expect(() =>
+      Instance.evmd({ patch: { appToml: { 'json-rpc.api': ['eth', 'net'] } } }),
+    ).not.toThrow()
+    expect(() =>
+      Instance.seid({ patch: { appToml: { 'evm.ws_enabled': true } } }),
+    ).not.toThrow()
+
+    const withMetrics = Instance.wasmd.extend(
+      Cosmos.extension(({ plan }) => {
+        plan.addPort('metrics', undefined, {
+          configTomlKeys: ['metrics.laddr'],
+          appTomlKeys: ['metrics.address'],
+        })
+      }),
+    )
+    expect(() =>
+      withMetrics({ patch: { appToml: { 'metrics.address': '0.0.0.0:9100' } } }),
+    ).toThrow('wasmd: patch.appToml cannot override managed listener key "metrics.address"; configure "ports.metrics" instead.')
+    expect(() =>
+      withMetrics({ patch: { configToml: { 'metrics.laddr': '0.0.0.0:9101' } } }),
+    ).toThrow('wasmd: patch.configToml cannot override managed listener key "metrics.laddr"; configure "ports.metrics" instead.')
+
+    const rejectedAddPort = Instance.wasmd.extend(
+      Cosmos.extension(({ plan }) => {
+        try {
+          plan.addPort('metrics', 26657, {
+            configTomlKeys: ['metrics.laddr'],
+            appTomlKeys: ['metrics.address'],
+          })
+        } catch {
+          // Intentionally ignore failed addPort; its declared keys must not stick.
+        }
+      }),
+    )
+    expect(() =>
+      rejectedAddPort({
+        ports: { rpc: 26657 },
+        patch: {
+          configToml: { 'metrics.laddr': '0.0.0.0:9101' },
+          appToml: { 'metrics.address': '0.0.0.0:9100' },
+        },
+      }),
+    ).not.toThrow()
+
+    expect(() =>
+      Instance.wasmd({ patch: { configToml: { rpc: 'bad' } } }),
+    ).toThrow(/contains managed listener key "rpc\.laddr"; configure "ports\.rpc" instead/)
+    expect(() =>
+      Instance.evmd({ patch: { appToml: { 'json-rpc': 'bad' } } }),
+    ).toThrow(/contains managed listener key "json-rpc\.address"; configure "ports\.evm" instead/)
+
+    const rangeRestrictedEndpoint = Instance.simd.extend(
+      Evm.endpoint({
+        appToml: (port) => {
+          if (port < 8500 || port > 8599) {
+            throw new Error(`Port ${port} outside allowed range 8500-8599`)
+          }
+          return {
+            'evm.http_enabled': true,
+            'evm.http_port': port,
+          }
+        },
+        appTomlKeys: ['evm.http_port'],
+      }),
+    )
+    expect(() => rangeRestrictedEndpoint({ ports: { evm: 8545 } })).not.toThrow()
+    expect(() =>
+      rangeRestrictedEndpoint({ ports: { evm: 8545 }, patch: { appToml: { 'evm.http_port': 8546 } } }),
+    ).toThrow(/cannot override managed listener key "evm\.http_port"; configure "ports\.evm" instead/)
+    expect(() =>
+      rangeRestrictedEndpoint({ ports: { evm: 8545 }, patch: { appToml: { 'evm.http_enabled': false } } }),
+    ).not.toThrow()
+
+    const conditionalEndpoint = Instance.simd.extend(
+      Evm.endpoint({
+        appToml: (port): Cosmos.TomlPatch =>
+          port > 9000
+            ? { 'evm.alt_port': port }
+            : { 'evm.http_port': port },
+        appTomlKeys: ['evm.http_port', 'evm.alt_port'],
+      }),
+    )
+    expect(() =>
+      conditionalEndpoint({ patch: { appToml: { 'evm.http_port': 9545 } } }),
+    ).toThrow(/cannot override managed listener key "evm\.http_port"; configure "ports\.evm" instead/)
+    expect(() =>
+      conditionalEndpoint({ patch: { appToml: { 'evm.alt_port': 9545 } } }),
+    ).toThrow(/cannot override managed listener key "evm\.alt_port"; configure "ports\.evm" instead/)
+
+    const defaultMapperEmptyKeys = Instance.simd.extend(Evm.endpoint({ appTomlKeys: [] }))
+    expect(() =>
+      defaultMapperEmptyKeys({ ports: { evm: 8545 }, patch: { appToml: { 'json-rpc.address': '0.0.0.0:9545' } } }),
+    ).toThrow(/cannot override managed listener key "json-rpc\.address"; configure "ports\.evm" instead/)
+
+    const defaultMapperExtraKeys = Instance.simd.extend(Evm.endpoint({ appTomlKeys: ['json-rpc.ws-address'] }))
+    expect(() =>
+      defaultMapperExtraKeys({ ports: { evm: 8545 }, patch: { appToml: { 'json-rpc.address': '0.0.0.0:9545' } } }),
+    ).toThrow(/cannot override managed listener key "json-rpc\.address"; configure "ports\.evm" instead/)
+    expect(() =>
+      defaultMapperExtraKeys({ ports: { evm: 8545 }, patch: { appToml: { 'json-rpc.ws-address': '127.0.0.1:8546' } } }),
+    ).toThrow(/cannot override managed listener key "json-rpc\.ws-address"; configure "ports\.evm" instead/)
+
+    let configReads = 0
+    let appReads = 0
+    const singleReadKeys = Instance.wasmd.extend(
+      Cosmos.extension(({ plan }) => {
+        plan.addPort('metrics', undefined, {
+          get configTomlKeys() {
+            configReads++
+            return configReads === 1 ? ['metrics.laddr'] : []
+          },
+          get appTomlKeys() {
+            appReads++
+            return appReads === 1 ? ['metrics.address'] : []
+          },
+        })
+      }),
+    )
+    expect(() =>
+      singleReadKeys({ patch: { configToml: { 'metrics.laddr': '0.0.0.0:9101' } } }),
+    ).toThrow(/cannot override managed listener key "metrics\.laddr"; configure "ports\.metrics" instead/)
+    expect(configReads).toBe(1)
+    expect(appReads).toBe(1)
+    configReads = 0
+    appReads = 0
+    expect(() =>
+      singleReadKeys({ patch: { appToml: { 'metrics.address': '0.0.0.0:9100' } } }),
+    ).toThrow(/cannot override managed listener key "metrics\.address"; configure "ports\.metrics" instead/)
+    expect(configReads).toBe(1)
+    expect(appReads).toBe(1)
+
+    const throwingKeysGetter = Instance.wasmd.extend(
+      Cosmos.extension(({ plan }) => {
+        try {
+          plan.addPort('metrics', 9100, {
+            configTomlKeys: ['metrics.laddr'],
+            get appTomlKeys(): readonly string[] {
+              throw new Error('boom')
+            },
+          })
+        } catch {
+          // Intentionally ignore failed addPort; neither the port nor configTomlKeys may stick.
+        }
+        plan.addPort('metrics', 9101, { appTomlKeys: ['metrics.address'] })
+      }),
+    )
+    expect(() =>
+      throwingKeysGetter({ patch: { configToml: { 'metrics.laddr': '0.0.0.0:9102' } } }),
+    ).not.toThrow()
+    expect(() =>
+      throwingKeysGetter({ patch: { appToml: { 'metrics.address': '0.0.0.0:9102' } } }),
+    ).toThrow(/cannot override managed listener key "metrics\.address"; configure "ports\.metrics" instead/)
+
+    const duplicateKeyOwner = Instance.wasmd.extend(
+      Cosmos.extension(({ plan }) => {
+        plan.addPort('custom', undefined, { configTomlKeys: ['rpc.laddr'] })
+      }),
+    )
+    expect(() => duplicateKeyOwner()).toThrow(
+      /managed configToml key "rpc\.laddr" for port "custom"; already owned by port "rpc"/,
+    )
+  })
+
   it('handles generic account derivation switching and delegates ethermint validation to Evm', () => {
     // Switching an ethermint chain back to cosmos resets hdPath and clears pkTypeUrl.
     const downgraded = Instance.xplad({ derivation: { type: 'cosmos' } })

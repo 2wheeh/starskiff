@@ -20,6 +20,8 @@ import type {
   Instance as CosmosInstance,
   ReadinessContext,
   RuntimeContext,
+  TomlPatch,
+  TomlValue,
   ValidatorSetupHook,
 } from './types.js'
 
@@ -169,6 +171,37 @@ function isExtension(input: ChainConfig | Extension<any, any>): input is Extensi
   return typeof (input as Extension<any, any>).setup === 'function'
 }
 
+function validateUserTomlPatch(
+  chainName: string,
+  fileField: 'configToml' | 'appToml',
+  patch: TomlPatch | undefined,
+  managedKeys: ReadonlyMap<string, string>,
+): TomlPatch | undefined {
+  if (!patch) return undefined
+  const sanitized: Record<string, TomlValue> = Object.create(null)
+  let hasEntries = false
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === undefined) continue
+    const portName = managedKeys.get(key)
+    if (portName !== undefined) {
+      throw new Error(
+        `${chainName}: patch.${fileField} cannot override managed listener key "${key}"; configure "ports.${portName}" instead.`,
+      )
+    }
+    const ancestorPrefix = `${key}.`
+    for (const [managedKey, ownerPort] of managedKeys) {
+      if (managedKey.startsWith(ancestorPrefix)) {
+        throw new Error(
+          `${chainName}: patch.${fileField} cannot override "${key}" because it contains managed listener key "${managedKey}"; configure "ports.${ownerPort}" instead.`,
+        )
+      }
+    }
+    sanitized[key] = Array.isArray(value) ? [...value] : value
+    hasEntries = true
+  }
+  return hasEntries ? sanitized : undefined
+}
+
 type RequiredKeys<T> = T extends unknown
   ? { [K in keyof T]-?: {} extends Pick<T, K> ? never : K }[keyof T]
   : never
@@ -286,6 +319,18 @@ function buildChainFactory<
       pprof: portSpecs.pprof ?? 0,
     }
 
+    const managedConfigTomlKeys = new Map<string, string>([
+      ['rpc.laddr', 'rpc'],
+      ['p2p.laddr', 'p2p'],
+      ['rpc.pprof_laddr', 'pprof'],
+      ['rpc.pprof-laddr', 'pprof'],
+    ])
+    const managedAppTomlKeys = new Map<string, string>([
+      ['api.address', 'api'],
+      ['grpc.address', 'grpc'],
+      ['grpc-web.address', 'grpcWeb'],
+    ])
+
     const beforeGentx: GenesisHook[] = []
     const afterGentx: GenesisHook[] = []
     const postUserGenesis: GenesisHook[] = []
@@ -371,7 +416,7 @@ function buildChainFactory<
 
     const plan: ChainPlan = {
       configure: applyConfig,
-      addPort(portName, explicitPort) {
+      addPort(portName, explicitPort, options) {
         if (typeof portName !== 'string' || portName.trim() === '') {
           throw new Error('Cosmos extension port name must be a non-empty string.')
         }
@@ -383,8 +428,37 @@ function buildChainFactory<
         }
         if (explicitPort !== undefined) assertValidPort(portName, explicitPort)
         assertDistinctPortSpecs({ ...portSpecs, [portName]: explicitPort })
+        const configKeys = [...(options?.configTomlKeys ?? [])]
+        const appKeys = [...(options?.appTomlKeys ?? [])]
+        const validateManagedKeys = (
+          fileField: 'configToml' | 'appToml',
+          keys: readonly string[],
+          managedKeys: ReadonlyMap<string, string>,
+        ) => {
+          for (const key of keys) {
+            if (typeof key !== 'string' || key.trim() === '') {
+              throw new Error(
+                `Cosmos extension managed ${fileField} key for port "${portName}" must be a non-empty string.`,
+              )
+            }
+            const existingOwner = managedKeys.get(key)
+            if (existingOwner !== undefined) {
+              throw new Error(
+                `Cosmos extension cannot register managed ${fileField} key "${key}" for port "${portName}"; already owned by port "${existingOwner}".`,
+              )
+            }
+          }
+        }
+        validateManagedKeys('configToml', configKeys, managedConfigTomlKeys)
+        validateManagedKeys('appToml', appKeys, managedAppTomlKeys)
         portSpecs[portName] = explicitPort
         livePorts[portName] = explicitPort ?? 0
+        for (const key of configKeys) {
+          managedConfigTomlKeys.set(key, portName)
+        }
+        for (const key of appKeys) {
+          managedAppTomlKeys.set(key, portName)
+        }
         return () => livePorts[portName] ?? 0
       },
       requireUrl,
@@ -414,11 +488,25 @@ function buildChainFactory<
       }
     }
 
+    const userPatch = params.patch
+    const userConfigToml = validateUserTomlPatch(
+      baseOptions.name,
+      'configToml',
+      userPatch?.configToml,
+      managedConfigTomlKeys,
+    )
+    const userAppToml = validateUserTomlPatch(
+      baseOptions.name,
+      'appToml',
+      userPatch?.appToml,
+      managedAppTomlKeys,
+    )
+
     // User-level patches ALWAYS run after chain/extension hooks, before
     // explicit `genesis.finalize` normalizers (e.g. xrplevm initial_height).
-    const userGenesisPatch: GenesisPatch | undefined = params.patch?.genesis
-    if (params.patch?.configToml) configTomlEntries.push({ patch: params.patch.configToml, optional: false })
-    if (params.patch?.appToml) appTomlEntries.push({ patch: params.patch.appToml, optional: false })
+    const userGenesisPatch: GenesisPatch | undefined = userPatch?.genesis
+    if (userConfigToml) configTomlEntries.push({ patch: userConfigToml, optional: false })
+    if (userAppToml) appTomlEntries.push({ patch: userAppToml, optional: false })
 
     const derivation = resolveDerivation(defaultsState.derivation, params.derivation)
     const finalContext = Object.freeze(resolveContext(derivation))
