@@ -1,5 +1,11 @@
 # starskiff
 
+## 0.10.1
+
+### Patch Changes
+
+- [#93](https://github.com/2wheeh/starskiff/pull/93) [`c9c2ee6`](https://github.com/2wheeh/starskiff/commit/c9c2ee6a6b93cbec4a40067964e801d1c0fb2e7a) Thanks [@2wheeh](https://github.com/2wheeh)! - Updated `Instance.marood` documentation, JSDoc, and preinstall metadata references to target maroo v0.14.
+
 ## 0.10.0
 
 ### Minor Changes
