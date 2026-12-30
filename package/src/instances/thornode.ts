@@ -4,24 +4,24 @@ import * as Cosmos from '../cosmos/index.js'
 export const THORNODE_DEFAULT_IMAGE =
   'registry.gitlab.com/thorchain/thornode@sha256:3fdfbbb67a719d71aba71d2809c8bfffe8c9abfde8cf7b7f564ef073929dd0dd'
 
-const thorchainConstraints = Cosmos.extension<
-  {},
-  {},
-  'extraValidators' | 'validatorStake' | 'denom' | 'prefix'
->(({ plan }) => {
-  plan.override({ denom: 'rune', prefix: 'thor' })
-})
-
 /** A single-validator THORChain node. External chains, vault signing and Bifrost are not started. */
 export const thornode = Cosmos.define({
   name: 'thornode',
   binary: 'thornode',
   defaultImage: THORNODE_DEFAULT_IMAGE,
+  omit: ['denom', 'prefix', 'validatorStake', 'extraValidators'],
   defaults: {
     chainId: 'thorchain-1',
     denom: 'rune',
     prefix: 'thor',
     derivation: { type: 'cosmos', hdPath: "m/44'/931'/0'/0/0" },
+  },
+  validate({ denom, feeDenom, prefix }) {
+    if (denom !== 'rune' || feeDenom !== 'rune' || prefix !== 'thor') {
+      throw new Error(
+        `thornode: denom ("rune"), feeDenom ("rune"), and prefix ("thor") cannot be changed; got denom="${denom}", feeDenom="${feeDenom}", prefix="${prefix}".`,
+      )
+    }
   },
   runtime: ({ homeDir }) => ({
     // THORChain otherwise prompts for signer credentials even when only
@@ -53,6 +53,6 @@ export const thornode = Cosmos.define({
     // THORChain uses its own send message instead of the SDK bank send.
     genesis.app_state.bank!.params!.default_send_enabled = false
   },
-}).extend(thorchainConstraints)
+})
 
 export type ThornodeParameters = NonNullable<Parameters<typeof thornode>[0]>

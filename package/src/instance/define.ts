@@ -159,21 +159,18 @@ export function define<P = undefined, R extends InstanceDefinition = InstanceDef
             }, timeout)
           })
 
-          const rawStart = Promise.resolve().then(() => start(
-            { port },
-            {
-              emitter,
-              signal: controller.signal,
-              setStartDiagnostics(diagnostics) {
-                startDiagnostics = { ...diagnostics }
-              },
-              setEndpoint(endpoint) {
-                if (endpoint.host !== undefined) host = endpoint.host
-                if (endpoint.port !== undefined) port = endpoint.port
-              },
-              status: self.status,
+          const rawStart = Promise.resolve().then(() => start({
+            emitter,
+            signal: controller.signal,
+            setStartDiagnostics(diagnostics) {
+              startDiagnostics = { ...diagnostics }
             },
-          ))
+            setEndpoint(endpoint) {
+              if (endpoint.host !== undefined) host = endpoint.host
+              if (endpoint.port !== undefined) port = endpoint.port
+            },
+            status: self.status,
+          }))
 
           try {
             await Promise.race([rawStart, startTimeout])

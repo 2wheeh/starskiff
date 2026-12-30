@@ -199,6 +199,7 @@ if (cmd === 'start') {
     genesis,
     configToml,
     appToml,
+    env: { MAROO_PRIVACY_GENESIS: process.env.MAROO_PRIVACY_GENESIS ?? null },
   }, null, 2));
 
   const rpcPort = Number(configToml.match(/\\[rpc\\][\\s\\S]*?laddr = "tcp:\\/\\/0\\.0\\.0\\.0:(\\d+)"/)[1]);
@@ -338,7 +339,7 @@ process.exit(0);
     expect(instance.evmPort).toBe(0)
   })
 
-  it('runs afterUserPatch normalizers after user patch.genesis while letting user patch override regular afterGentx', async () => {
+  it('runs genesis.finalize normalizers after user patch.genesis while letting user patch override regular afterGentx', async () => {
     const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'starskiff-post-user-'))
     tempDirs.push(outDir)
     const stateOutPath = path.join(outDir, 'captured.json')
@@ -351,17 +352,11 @@ process.exit(0);
         afterGentx(genesis) {
           genesis.app_state.gov!.params!.voting_period = '999s'
         },
+        finalize(genesis) {
+          genesis.initial_height = String(genesis.initial_height ?? '1')
+        },
       },
-    }).extend(
-      Cosmos.extension(({ plan }) => {
-        plan.afterGentx(
-          (genesis) => {
-            genesis.initial_height = String(genesis.initial_height ?? '1')
-          },
-          { afterUserPatch: true },
-        )
-      }),
-    )
+    })
 
     const instance = chain({
       binary: fakeBinary,
@@ -442,11 +437,9 @@ process.exit(0);
       const stateOutPath = path.join(outDir, 'captured.json')
       const fakeBinary = createFakeChainBinary(stateOutPath)
 
-      const chain = Instance.xplad.extend(
-        Cosmos.extension({
-          startArgs: () => args,
-        }),
-      )
+      const chain = Instance.xplad.extend({
+        startArgs: () => args,
+      })
 
       const instance = chain({ binary: fakeBinary })
       await expect(instance.start()).rejects.toThrow(
@@ -507,7 +500,7 @@ process.exit(0);
           },
           preinstalls: [],
         },
-        okrw: { params: { mint_denom: 'aokrw', minter_address: '' } },
+        okrw: { params: { minter_address: '' } },
         pcl: { params: { policy_admin: '', entrypoints: [] } },
         eas: { params: { schema_registry_contract: '', eas_contract: '', indexer_contract: '' } },
         agent: { params: { identity_registry_address: '', reputation_registry_address: '' } },
@@ -548,12 +541,145 @@ process.exit(0);
         uri_hash: '',
       })
       expect(appState.privacy).toBeDefined()
-      expect(appState.okrw?.params.mint_denom).toBe('atokrw')
+      expect(appState.okrw?.params).not.toHaveProperty('mint_denom')
       expect(appState.pcl?.params.entrypoints).toEqual([...Instance.marood.defaultPclEntrypoints])
       expect(appState.eas?.params.eas_contract).toBeTruthy()
       expect(appState.agent?.params.identity_registry_address).toBeTruthy()
     } finally {
       await instance.stop()
+    }
+  })
+
+  it('boots Instance.marood via fake binary with split denom, bank metadata, preinstalls, env unset, and extend()', async () => {
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'starskiff-marood-'))
+    tempDirs.push(outDir)
+    const stateOutPath = path.join(outDir, 'captured.json')
+    const fakeBinary = createFakeChainBinary(stateOutPath)
+    const prevEnv = process.env.MAROO_PRIVACY_GENESIS
+    process.env.MAROO_PRIVACY_GENESIS = '/should/be/unset.json'
+
+    try {
+      const extendedMarood = Instance.marood.extend({
+        configToml: { 'consensus.timeout_commit': '200ms' },
+      })
+      expect(extendedMarood.networks.testnet.evmChainId).toBe(450815)
+
+      expect(() =>
+        extendedMarood({
+          binary: fakeBinary,
+          privacyGenesis: marooFixtures.testnetGenesis,
+          evmChainId: 1234,
+        } as never),
+      ).toThrow(/cannot be overridden/)
+
+      const instance = extendedMarood({
+        binary: fakeBinary,
+        privacyGenesis: marooFixtures.testnetGenesis,
+      })
+      expect(instance.denom).toBe('atmaroo')
+      expect(instance.feeDenom).toBe('atokrw')
+      expect(instance.evmChainId).toBe(450815)
+
+      await instance.start()
+      try {
+        const captured = JSON.parse(fs.readFileSync(stateOutPath, 'utf8')) as {
+          args: string[]
+          genesis: Cosmos.Genesis
+          configToml: string
+          env: { MAROO_PRIVACY_GENESIS: string | null }
+        }
+        expect(captured.env.MAROO_PRIVACY_GENESIS).toBeNull()
+        expect(captured.args).toContain('--evm.evm-chain-id')
+        expect(captured.args).toContain('450815')
+        expect(captured.genesis.app_state.staking?.params?.bond_denom).toBe('atmaroo')
+        expect(captured.genesis.app_state.evm?.params.evm_denom).toBe('atokrw')
+        expect(captured.genesis.app_state.evm?.preinstalls?.length).toBeGreaterThan(0)
+        expect(captured.genesis.app_state.bank?.denom_metadata?.[0]).toMatchObject({
+          base: 'atokrw',
+          display: 'tokrw',
+          symbol: 'tOKRW',
+          name: 'Testnet OKRW',
+        })
+        expect((parse(captured.configToml) as any).consensus.timeout_commit).toBe('200ms')
+      } finally {
+        await instance.stop()
+      }
+    } finally {
+      if (prevEnv === undefined) delete process.env.MAROO_PRIVACY_GENESIS
+      else process.env.MAROO_PRIVACY_GENESIS = prevEnv
+    }
+  })
+
+  it('seeds evm.preinstalls when passed directly to Evm.cosmos()', async () => {
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'starskiff-preinstalls-'))
+    tempDirs.push(outDir)
+    const stateOutPath = path.join(outDir, 'captured.json')
+    const fakeBinary = createFakeChainBinary(stateOutPath)
+    const sample = [{ name: 'Sample', address: '0x000000000000000000000000000000000000dEaD', code: '0x6000' }]
+
+    const chain = Cosmos.define({
+      name: 'preinstall-chain',
+      binary: fakeBinary,
+      defaults: { chainId: 'pre_1-1', denom: 'apre', decimals: 18 },
+    }).extend(Evm.cosmos({ chainId: 1, preinstalls: sample }))
+
+    const instance = chain({ binary: fakeBinary })
+    await instance.start()
+    try {
+      const captured = JSON.parse(fs.readFileSync(stateOutPath, 'utf8')) as {
+        genesis: Cosmos.Genesis
+      }
+      expect(captured.genesis.app_state.evm?.preinstalls).toEqual(sample)
+    } finally {
+      await instance.stop()
+    }
+  })
+  it('clones evm.preinstalls objects so later beforeGentx hooks cannot mutate caller input or sibling instances', async () => {
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'starskiff-preinstalls-clone-'))
+    tempDirs.push(outDir)
+    const stateOutPathA = path.join(outDir, 'captured-a.json')
+    const stateOutPathB = path.join(outDir, 'captured-b.json')
+    const fakeBinaryA = createFakeChainBinary(stateOutPathA)
+    const fakeBinaryB = createFakeChainBinary(stateOutPathB)
+    const sample = [{ name: 'Sample', address: '0x000000000000000000000000000000000000dEaD', code: '0x6000' }]
+
+    const chain = Cosmos.define({
+      name: 'preinstall-clone-chain',
+      binary: fakeBinaryA,
+      defaults: { chainId: 'pre_1-1', denom: 'apre', decimals: 18 },
+    })
+      .extend(Evm.cosmos({ chainId: 1, preinstalls: sample }))
+      .extend({
+        genesis: {
+          beforeGentx(genesis, resolved) {
+            const first = (genesis.app_state.evm?.preinstalls as Array<{ code: string }> | undefined)?.[0]
+            if (first && first.code === '0x6000' && resolved.chainId === 'mutated-1') {
+              first.code = '0xdead'
+            }
+          },
+        },
+      })
+
+    const first = chain({ binary: fakeBinaryA, chainId: 'mutated-1' })
+    const second = chain({ binary: fakeBinaryB, chainId: 'clean-1' })
+    await first.start()
+    try {
+      const capturedA = JSON.parse(fs.readFileSync(stateOutPathA, 'utf8')) as {
+        genesis: Cosmos.Genesis
+      }
+      expect((capturedA.genesis.app_state.evm?.preinstalls as Array<{ code: string }>)[0]?.code).toBe('0xdead')
+      expect(sample[0]?.code).toBe('0x6000')
+    } finally {
+      await first.stop()
+    }
+    await second.start()
+    try {
+      const capturedB = JSON.parse(fs.readFileSync(stateOutPathB, 'utf8')) as {
+        genesis: Cosmos.Genesis
+      }
+      expect((capturedB.genesis.app_state.evm?.preinstalls as Array<{ code: string }>)[0]?.code).toBe('0x6000')
+    } finally {
+      await second.stop()
     }
   })
 })
@@ -565,14 +691,14 @@ describe('extension composition invariants', () => {
       binary: 'derivedd',
       defaultImage: 'registry/derivedd:v1',
       defaults: { chainId: 'chain_100-1', decimals: 18 },
+      meta: { customTag: 'kept' },
     })
       .extend(
         Evm.cosmos({
           chainId: ({ chainId }) => Number((chainId.match(/_(\d+)-/) ?? [])[1] ?? 100),
         }),
       )
-      .withMeta({ customTag: 'kept' })
-      .extend(Cosmos.extension({ defaults: { chainId: 'chain_200-1' } }))
+      .extend({ defaults: { chainId: 'chain_200-1' } })
 
     expect(extended.customTag).toBe('kept')
     const instance = extended()
@@ -592,22 +718,57 @@ describe('extension composition invariants', () => {
     expect(() => broken()).toThrow(/reserved instance property "start"/)
   })
 
-  it('returns fresh derivation objects per instance and respects forced denom overrides', () => {
-    const forced = Cosmos.define({
-      name: 'forced-denom',
-      binary: 'forcedd',
-      defaultImage: 'registry/forcedd:v1',
-    }).extend(
-      Cosmos.extension(({ plan }) => {
-        plan.override({ denom: 'forced' })
-      }),
-    )
+  it('returns fresh derivation objects per instance, keeps split feeDenom, and enforces omit constraints', () => {
+    const split = Cosmos.define({
+      name: 'split-denom',
+      binary: 'splitd',
+      defaultImage: 'registry/splitd:v1',
+      defaults: { denom: 'abond', feeDenom: 'afee' },
+    })
 
-    const a = forced({ denom: 'user' })
-    const b = forced({ denom: 'user' })
-    expect(a.denom).toBe('forced')
-    expect(a.feeDenom).toBe('forced')
+    const a = split({ denom: 'custombond' })
+    const b = split({ denom: 'custombond' })
+    expect(a.denom).toBe('custombond')
+    expect(a.feeDenom).toBe('afee')
     expect(a.derivation).not.toBe(b.derivation)
+
+    expect(() => Instance.thornode({ denom: 'uatom' } as never)).toThrow(
+      /parameter "denom" is not supported/,
+    )
+    expect(() => Instance.thornode.extend({ defaults: { denom: 'uatom' } })()).toThrow(
+      /denom \("rune"\), feeDenom \("rune"\), and prefix \("thor"\) cannot be changed/,
+    )
+    expect(() => Instance.thornode.extend({ defaults: { feeDenom: 'uatom' } })()).toThrow(
+      /denom \("rune"\), feeDenom \("rune"\), and prefix \("thor"\) cannot be changed/,
+    )
+    expect(() =>
+      Instance.marood.extend({ defaults: { feeDenom: 'other' } })({
+        binary: 'marood',
+        privacyGenesis: marooFixtures.testnetGenesis,
+      }),
+    ).toThrow(/feeDenom must remain "atokrw"/)
+
+    const lockedEvm = Cosmos.define({
+      name: 'locked-runtime',
+      binary: 'lockedd',
+      defaultImage: 'registry/lockedd:v1',
+    }).extend(Evm.cosmos({ chainId: 12, allowChainIdOverride: false }))
+    expect(() => lockedEvm({ evmChainId: 13 } as never)).toThrow(
+      /cannot be overridden when allowChainIdOverride is false/,
+    )
+  })
+
+  it('rejects registering multiple conflicting custom validator hooks', () => {
+    const first = async () => {}
+    const second = async () => {}
+    const broken = Cosmos.define({
+      name: 'double-validators',
+      binary: 'testd',
+      defaultImage: 'registry/testd:v1',
+      validators: first,
+    }).extend({ validators: second })
+
+    expect(() => broken()).toThrow(/cannot register multiple custom validator hooks/)
   })
 
   it('freezes resolved identity after construction even if caller mutates params', () => {
@@ -628,13 +789,14 @@ describe('extension composition invariants', () => {
     expect(instance.evmChainId).toBe(1440002)
   })
 
-  it('rejects reserved factory keys in withMeta at runtime', () => {
+  it('rejects reserved factory keys in define meta at runtime', () => {
     expect(() =>
       Cosmos.define({
         name: 'meta-guard',
         binary: 'testd',
         defaultImage: 'registry/testd:v1',
-      }).withMeta({ extend: 'nope' } as never),
+        meta: { extend: 'nope' } as never,
+      }),
     ).toThrow(/reserved factory property "extend"/)
   })
 

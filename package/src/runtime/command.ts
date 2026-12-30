@@ -54,7 +54,17 @@ export function createCommandRunner(options: CommandRunnerOptions): CommandRunne
   const { binary, containerName, runtime, image, name, signal } = options
   const processEnvironment = image
     ? process.env
-    : applyRuntimeEnvironment(process.env, runtime)
+    : (() => {
+        const env = applyRuntimeEnvironment(process.env, runtime)
+        // tinyexec merges process.env back over nodeOptions.env, so deleted
+        // keys must stay explicitly undefined to remain unset in the child.
+        for (const name of runtime?.unsetEnvironment ?? []) {
+          if (!(runtime?.environment && Object.prototype.hasOwnProperty.call(runtime.environment, name))) {
+            env[name] = undefined
+          }
+        }
+        return env
+      })()
   const managedProcess = createProcess(name)
   const dockerOptions = (homeDir: string) => ({
     image: image!,

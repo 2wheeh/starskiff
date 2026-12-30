@@ -9,6 +9,7 @@ import { defaultValidatorAmounts } from './genesis.js'
 import type {
   AccountDerivation,
   BaseParameters,
+  ChainConfig,
   ChainContext,
   ChainDefaults,
   DefineOptions,
@@ -19,8 +20,6 @@ import type {
   Instance as CosmosInstance,
   ReadinessContext,
   RuntimeContext,
-  TomlContext,
-  TomlPatch,
   ValidatorSetupHook,
 } from './types.js'
 
@@ -28,7 +27,6 @@ const DEFAULT_COSMOS_HD_PATH = "m/44'/118'/0'/0/0"
 
 const RESERVED_FACTORY_KEYS = new Set<PropertyKey>([
   'extend',
-  'withMeta',
   'name',
   'length',
   'prototype',
@@ -40,7 +38,7 @@ const RESERVED_FACTORY_KEYS = new Set<PropertyKey>([
   'toString',
 ])
 
-type ReservedFactoryKeys = 'extend' | 'withMeta' | keyof Function
+type ReservedFactoryKeys = 'extend' | keyof Function
 
 type SafeFactoryMeta<T extends Record<string, unknown>> =
   Extract<keyof T, ReservedFactoryKeys> extends never ? T : never
@@ -102,8 +100,7 @@ function cloneDerivation(derivation: AccountDerivation): AccountDerivation {
 }
 
 /**
- * Resolves account derivation across three precedence layers:
- * defaults < user override < forced override.
+ * Resolves account derivation across two precedence layers: defaults < user override.
  *
  * Kept strictly scheme-agnostic: switching to a non-default derivation type
  * clears the prior scheme's `hdPath`/`pkTypeUrl` and requires an explicit
@@ -113,15 +110,9 @@ function cloneDerivation(derivation: AccountDerivation): AccountDerivation {
 function resolveDerivation(
   defaultDerivation: AccountDerivation | undefined,
   userOverride: DerivationOverride | undefined,
-  forcedOverride: AccountDerivation | undefined,
   options: { strict?: boolean } = {},
 ): AccountDerivation {
   const strict = options.strict ?? true
-  if (forcedOverride) {
-    if (strict) validateDerivation(forcedOverride)
-    return cloneDerivation(forcedOverride)
-  }
-
   const base: AccountDerivation = defaultDerivation
     ? cloneDerivation(defaultDerivation)
     : { type: 'cosmos', hdPath: DEFAULT_COSMOS_HD_PATH }
@@ -166,9 +157,16 @@ function resolveDerivation(
   return cloneDerivation(resolved)
 }
 
+function isExtension(input: ChainConfig | Extension<any, any, any>): input is Extension<any, any, any> {
+  return typeof (input as Extension<any, any, any>).setup === 'function'
+}
+
+type RequiredKeys<T> = T extends unknown
+  ? { [K in keyof T]-?: {} extends Pick<T, K> ? never : K }[keyof T]
+  : never
+
 /**
- * Callable Cosmos chain factory returned by `Cosmos.define(...)`, `.extend(...)`,
- * and `.withMeta(...)`.
+ * Callable Cosmos chain factory returned by `Cosmos.define(...)` and `.extend(...)`.
  *
  * Automatically makes the `parameters` argument optional when all parameters
  * (including the runtime source) are optional, and required otherwise.
@@ -177,27 +175,30 @@ export type ChainFactory<
   Params extends Record<string, unknown>,
   ExtraInstance extends Record<string, unknown> = {},
   Meta extends Record<string, unknown> = {},
+  Omitted extends string = never,
 > = ((
   ...args: {} extends Params
     ? [parameters?: Params, options?: InstanceOptions]
     : [parameters: Params, options?: InstanceOptions]
 ) => CosmosInstance & ExtraInstance) & {
-  /** Compose an extension (such as `Evm.cosmos(...)` or a domain preset) on top of this chain. */
+  /** Compose a declarative {@link ChainConfig} preset on top of this chain. */
+  extend(config: ChainConfig): ChainFactory<Params, ExtraInstance, Meta, Omitted>
+  /** Compose a dynamic {@link Extension} (such as `Evm.cosmos(...)`) on top of this chain. */
   extend<
     ExtraParams extends Record<string, unknown> = {},
     ExtInstance extends Record<string, unknown> = {},
     OmitParams extends string = never,
   >(
-    extension: Extension<ExtraParams, ExtInstance, OmitParams>,
+    extension: Extension<ExtraParams, ExtInstance, OmitParams> &
+      (Extract<RequiredKeys<ExtraParams>, Omitted> extends never
+        ? unknown
+        : { readonly __omittedParameterRequired: Extract<RequiredKeys<ExtraParams>, Omitted> }),
   ): ChainFactory<
-    DistributiveOmit<Params, OmitParams> & ExtraParams,
+    DistributiveOmit<Params, OmitParams> & DistributiveOmit<ExtraParams, Omitted | OmitParams>,
     ExtraInstance & ExtInstance,
-    Meta
+    Meta,
+    Omitted | OmitParams
   >
-  /** Attach typed metadata properties (e.g. `defaultPrecompiles`, `networks`) that survive `.extend(...)`. */
-  withMeta<const ExtraMeta extends Record<string, unknown>>(
-    extraMeta: SafeFactoryMeta<ExtraMeta>,
-  ): ChainFactory<Params, ExtraInstance, Omit<Meta, keyof ExtraMeta> & ExtraMeta>
 } & Meta
 
 type DefaultSourceFor<DefaultImage> =
@@ -215,10 +216,12 @@ function buildChainFactory<
   ExtraInstance extends Record<string, unknown>,
   Meta extends Record<string, unknown>,
 >(
-  baseOptions: DefineOptions<string | undefined>,
+  baseOptions: DefineOptions<string | undefined, Record<string, unknown>, keyof BaseParameters & string>,
   extensions: readonly Extension<any, any, any>[],
   meta: Meta,
 ): ChainFactory<Params, ExtraInstance, Meta> {
+  const omittedKeys = baseOptions.omit ?? []
+
   const instanceFactory = defineInstance((rawParameters: Params | undefined) => {
     const params = (rawParameters ?? {}) as BaseParameters & {
       image?: string
@@ -226,14 +229,21 @@ function buildChainFactory<
       [key: string]: unknown
     }
 
+    for (const key of omittedKeys) {
+      if (key in params && params[key] !== undefined) {
+        throw new Error(
+          `${baseOptions.name}: parameter "${key}" is not supported by this chain.`,
+        )
+      }
+    }
+
     const host = 'localhost'
     const image = resolveInstanceImage(baseOptions.name, params, baseOptions.defaultImage)
     const binary = typeof params.binary === 'string' ? params.binary : baseOptions.binary
 
-    // Strict 3-layer identity precedence: defaults < user params < forced overrides
-    const defaultsState: ChainDefaults = { ...baseOptions.defaults }
-    const overrideState: ChainDefaults = {}
-    let genesisCommand: string[] = [...(baseOptions.genesisCommand ?? ['genesis'])]
+    // 2-layer identity precedence: defaults < user params
+    const defaultsState: ChainDefaults = {}
+    let genesisCommand: string[] = ['genesis']
 
     const portSpecs: Record<string, number | undefined> = {
       rpc: params.ports?.rpc,
@@ -264,49 +274,51 @@ function buildChainFactory<
     const runtimeEntries: (RuntimeOptions | ((context: RuntimeContext) => RuntimeOptions))[] = []
     const readinessChecks: ((context: ReadinessContext) => Promise<boolean>)[] = []
     const validatorsChecks: ((context: ChainContext) => void)[] = []
-    let validatorSetup: ValidatorSetupHook | undefined = baseOptions.validators
+    let validatorSetup: ValidatorSetupHook | undefined
 
-    if (baseOptions.genesis?.beforeGentx) beforeGentx.push(baseOptions.genesis.beforeGentx)
-    if (baseOptions.genesis?.afterGentx) afterGentx.push(baseOptions.genesis.afterGentx)
-    if (baseOptions.configToml) configTomlEntries.push({ patch: baseOptions.configToml, optional: false })
-    if (baseOptions.appToml) appTomlEntries.push({ patch: baseOptions.appToml, optional: false })
-    if (baseOptions.startArgs) startArgEntries.push(baseOptions.startArgs)
-    if (baseOptions.runtime) runtimeEntries.push(baseOptions.runtime)
-    if (baseOptions.readiness) readinessChecks.push(baseOptions.readiness)
-    if (baseOptions.validate) validatorsChecks.push(baseOptions.validate)
+    const applyConfig = (spec: ChainConfig) => {
+      if (spec.defaults) Object.assign(defaultsState, spec.defaults)
+      if (spec.genesisCommand) genesisCommand = [...spec.genesisCommand]
+      if (spec.genesis?.beforeGentx) beforeGentx.push(spec.genesis.beforeGentx)
+      if (spec.genesis?.afterGentx) afterGentx.push(spec.genesis.afterGentx)
+      if (spec.genesis?.finalize) postUserGenesis.push(spec.genesis.finalize)
+      if (spec.configToml) configTomlEntries.push({ patch: spec.configToml, optional: false })
+      if (spec.optionalConfigToml) configTomlEntries.push({ patch: spec.optionalConfigToml, optional: true })
+      if (spec.appToml) appTomlEntries.push({ patch: spec.appToml, optional: false })
+      if (spec.optionalAppToml) appTomlEntries.push({ patch: spec.optionalAppToml, optional: true })
+      if (spec.startArgs) startArgEntries.push(spec.startArgs)
+      if (spec.runtime) runtimeEntries.push(spec.runtime)
+      if (spec.readiness) readinessChecks.push(spec.readiness)
+      if (spec.validate) validatorsChecks.push(spec.validate)
+      if (spec.validators) {
+        if (validatorSetup !== undefined && validatorSetup !== spec.validators) {
+          throw new Error(
+            `Cosmos chain "${baseOptions.name}" cannot register multiple custom validator hooks.`,
+          )
+        }
+        validatorSetup = spec.validators
+      }
+    }
+
+    applyConfig(baseOptions)
 
     let finalizedContext: ChainContext | undefined
 
     const resolveContext = (derivationOverride?: AccountDerivation): ChainContext => {
-      const decimals = overrideState.decimals ?? defaultsState.decimals ?? 6
+      const decimals = defaultsState.decimals ?? 6
       const scaled = defaultValidatorAmounts(decimals)
-      const chainId = overrideState.chainId ?? params.chainId ?? defaultsState.chainId ?? 'starskiff-1'
-      const denom = overrideState.denom ?? params.denom ?? defaultsState.denom ?? 'stake'
-      // Forced denom override also governs ordinary feeDenom unless a split
-      // feeDenom was explicitly forced or configured.
-      const feeDenom =
-        overrideState.feeDenom
-        ?? (overrideState.denom !== undefined
-          ? overrideState.denom
-          : params.denom !== undefined
-            ? params.denom
-            : defaultsState.feeDenom)
-        ?? denom
-      const prefix = overrideState.prefix ?? params.prefix ?? defaultsState.prefix ?? 'cosmos'
-      const validatorBalance =
-        overrideState.validatorBalance ?? params.validatorBalance ?? defaultsState.validatorBalance ?? scaled.balance
-      const validatorStake =
-        overrideState.validatorStake ?? params.validatorStake ?? defaultsState.validatorStake ?? scaled.stake
-      const minimumGasPrices =
-        overrideState.minimumGasPrices ?? params.minimumGasPrices ?? defaultsState.minimumGasPrices
+      const chainId = params.chainId ?? defaultsState.chainId ?? 'starskiff-1'
+      const denom = params.denom ?? defaultsState.denom ?? 'stake'
+      // Split feeDenom defaults stay split when callers customize bond denom;
+      // single-denom chains follow params.denom automatically.
+      const feeDenom = defaultsState.feeDenom ?? denom
+      const prefix = params.prefix ?? defaultsState.prefix ?? 'cosmos'
+      const validatorBalance = params.validatorBalance ?? defaultsState.validatorBalance ?? scaled.balance
+      const validatorStake = params.validatorStake ?? defaultsState.validatorStake ?? scaled.stake
+      const minimumGasPrices = params.minimumGasPrices ?? defaultsState.minimumGasPrices
       const derivation = derivationOverride
         ? Object.freeze(cloneDerivation(derivationOverride))
-        : resolveDerivation(
-            defaultsState.derivation,
-            params.derivation,
-            overrideState.derivation,
-            { strict: false },
-          )
+        : resolveDerivation(defaultsState.derivation, params.derivation, { strict: false })
 
       return {
         name: baseOptions.name,
@@ -315,9 +327,6 @@ function buildChainFactory<
         chainId,
         denom,
         feeDenom,
-        displayDenom: overrideState.displayDenom ?? defaultsState.displayDenom,
-        currencySymbol: overrideState.currencySymbol ?? defaultsState.currencySymbol,
-        currencyName: overrideState.currencyName ?? defaultsState.currencyName,
         prefix,
         decimals,
         derivation,
@@ -339,18 +348,7 @@ function buildChainFactory<
     }
 
     const plan: ChainPlan = {
-      defaults(values) {
-        Object.assign(defaultsState, values)
-      },
-      override(values) {
-        Object.assign(overrideState, values)
-      },
-      setDerivation(derivation) {
-        defaultsState.derivation = derivation
-      },
-      setGenesisCommand(command) {
-        genesisCommand = [...command]
-      },
+      configure: applyConfig,
       addPort(portName, explicitPort) {
         if (explicitPort !== undefined) assertValidPort(portName, explicitPort)
         portSpecs[portName] = explicitPort
@@ -358,45 +356,11 @@ function buildChainFactory<
         livePorts[portName] = explicitPort ?? 0
         return () => livePorts[portName] ?? 0
       },
-      beforeGentx(hook) {
-        beforeGentx.push(hook)
-      },
-      afterGentx(hook, opts) {
-        if (opts?.afterUserPatch) {
-          postUserGenesis.push(hook)
-        } else {
-          afterGentx.push(hook)
-        }
-      },
-      configToml(patch, opts) {
-        configTomlEntries.push({ patch, optional: opts?.optional ?? false })
-      },
-      appToml(patch, opts) {
-        appTomlEntries.push({ patch, optional: opts?.optional ?? false })
-      },
-      startArgs(args) {
-        startArgEntries.push(args)
-      },
+      requireUrl,
+      context: () => finalizedContext ?? resolveContext(),
       validateStartArgs(check) {
         startArgValidators.push(check)
       },
-      runtime(options) {
-        runtimeEntries.push(options)
-      },
-      readiness(check) {
-        readinessChecks.push(check)
-      },
-      validators(hook) {
-        validatorSetup = hook
-      },
-      validate(check) {
-        validatorsChecks.push(check)
-      },
-      context: () => finalizedContext ?? resolveContext(),
-      getPort(portName) {
-        return livePorts[portName] ?? 0
-      },
-      requireUrl,
     }
 
     const extraDescriptors: PropertyDescriptorMap = {}
@@ -414,17 +378,13 @@ function buildChainFactory<
       }
     }
 
-    // User-level patches ALWAYS run last across every chain and extension,
-    // except explicit `afterUserPatch` normalizers (e.g. xrplevm initial_height).
+    // User-level patches ALWAYS run after chain/extension hooks, before
+    // explicit `genesis.finalize` normalizers (e.g. xrplevm initial_height).
     const userGenesisPatch: GenesisPatch | undefined = params.patch?.genesis
     if (params.patch?.configToml) configTomlEntries.push({ patch: params.patch.configToml, optional: false })
     if (params.patch?.appToml) appTomlEntries.push({ patch: params.patch.appToml, optional: false })
 
-    const derivation = resolveDerivation(
-      defaultsState.derivation,
-      params.derivation,
-      overrideState.derivation,
-    )
+    const derivation = resolveDerivation(defaultsState.derivation, params.derivation)
     const finalContext = Object.freeze(resolveContext(derivation))
     finalizedContext = finalContext
     for (const check of validatorsChecks) check(finalContext)
@@ -469,12 +429,11 @@ function buildChainFactory<
   const factory = ((parameters?: Params, options?: InstanceOptions) =>
     instanceFactory(parameters as never, options)) as unknown as ChainFactory<Params, ExtraInstance, Meta>
 
-  factory.extend = (ext) =>
-    buildChainFactory(baseOptions, [...extensions, ext], meta) as any
-
-  factory.withMeta = (extraMeta) => {
-    assertSafeFactoryMeta(extraMeta)
-    return buildChainFactory(baseOptions, extensions, { ...meta, ...extraMeta }) as any
+  factory.extend = (configOrExtension: ChainConfig | Extension<any, any, any>) => {
+    const ext: Extension<any, any, any> = isExtension(configOrExtension)
+      ? configOrExtension
+      : { setup({ plan }) { plan.configure(configOrExtension) } }
+    return buildChainFactory(baseOptions, [...extensions, ext], meta) as any
   }
 
   assertSafeFactoryMeta(meta)
@@ -490,15 +449,23 @@ function buildChainFactory<
  *
  * Compose EVM or chain-specific capabilities via `.extend(...)`.
  */
-export function define<const DefaultImage extends string | undefined = undefined>(
-  options: DefineOptions<DefaultImage>,
+export function define<
+  const DefaultImage extends string | undefined = undefined,
+  const Meta extends Record<string, unknown> = {},
+  const OmitKeys extends keyof BaseParameters & string = never,
+>(
+  options: DefineOptions<DefaultImage, SafeFactoryMeta<Meta>, OmitKeys>,
 ): ChainFactory<
-  BaseParameters & DefaultSourceFor<DefaultImage>,
+  DistributiveOmit<BaseParameters & DefaultSourceFor<DefaultImage>, OmitKeys>,
   {},
-  DefaultImageMeta<DefaultImage>
+  Omit<DefaultImageMeta<DefaultImage>, keyof Meta> & Meta,
+  OmitKeys
 > {
-  const meta = (
-    options.defaultImage !== undefined ? { defaultImage: options.defaultImage } : {}
-  ) as DefaultImageMeta<DefaultImage>
-  return buildChainFactory(options, [], meta)
+  const defaultMeta = options.defaultImage !== undefined ? { defaultImage: options.defaultImage } : {}
+  const meta = { ...defaultMeta, ...options.meta } as Omit<DefaultImageMeta<DefaultImage>, keyof Meta> & Meta
+  return buildChainFactory(
+    options as DefineOptions<string | undefined, Record<string, unknown>, keyof BaseParameters & string>,
+    [],
+    meta,
+  )
 }

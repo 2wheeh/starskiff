@@ -6,17 +6,9 @@ export type {
   InstanceOptions,
   InstanceStartContext,
   InstanceStartDiagnostics,
-  InstanceStartOptions,
   InstanceStatus,
   InstanceStopContext,
 } from './types.js'
-export type { EventTypes } from '../runtime/process.js'
-export type {
-  BinaryInstanceSource as BinarySource,
-  ImageInstanceSource as ImageSource,
-  InstanceSource as Source,
-  OptionalInstanceSource as OptionalSource,
-} from '../source.js'
 
 export { simd, type SimdParameters } from '../instances/simd.js'
 export { wasmd, type WasmdParameters } from '../instances/wasmd.js'

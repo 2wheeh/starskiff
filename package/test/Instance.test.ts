@@ -14,7 +14,7 @@ function fakeInstance(options?: { startDelay?: number; stopDelay?: number }) {
     name: 'fake',
     host: 'localhost',
     port: parameters?.port ?? 3000,
-    async start(_opts, { emitter }) {
+    async start({ emitter }) {
       await new Promise<void>(resolve => {
         if (startDelay > 0) {
           setTimeout(() => {
@@ -75,7 +75,7 @@ describe('Instance', () => {
         host: 'localhost',
         port: parameters?.timeout ?? 3000,
         parameterMessageBuffer: parameters?.messageBuffer,
-        async start(_opts, { emitter }) {
+        async start({ emitter }) {
           emitter.emit('message', 'first');
           emitter.emit('message', 'second');
           emitter.emit('listening', undefined);
@@ -246,7 +246,7 @@ describe('Instance', () => {
         name: 'flaky',
         host: 'localhost',
         port: 3000,
-        async start(_opts, { emitter }) {
+        async start({ emitter }) {
           attempt++;
           if (attempt === 1) throw new Error('boom');
           emitter.emit('listening', undefined);
@@ -272,7 +272,7 @@ describe('Instance', () => {
         name: 'hangs',
         host: 'localhost',
         port: 3000,
-        async start(_opts, { emitter }) {
+        async start({ emitter }) {
           if (hang) await new Promise(() => {}); // never resolves
           emitter.emit('listening', undefined);
         },
@@ -304,7 +304,7 @@ describe('Instance', () => {
         name: 'cleanup-race',
         host: 'localhost',
         port: 3000,
-        async start(_opts, { signal }) {
+        async start({ signal }) {
           receivedSignal = signal;
           await new Promise<void>((_resolve, reject) => {
             signal.addEventListener('abort', () => reject(signal.reason), { once: true });
@@ -340,7 +340,7 @@ describe('Instance', () => {
         name: 'failed-start-cleanup',
         host: 'localhost',
         port: 3000,
-        async start(_opts, { signal }) {
+        async start({ signal }) {
           await new Promise<void>((_resolve, reject) => {
             signal.addEventListener('abort', () => reject(signal.reason), { once: true });
           });
@@ -369,7 +369,7 @@ describe('Instance', () => {
         name: 'endpoint',
         host: 'localhost',
         port: 3000,
-        async start(_opts, { emitter, setEndpoint }) {
+        async start({ emitter, setEndpoint }) {
           setEndpoint?.({ host: '', port: 0 });
           emitter.emit('listening', undefined);
         },
@@ -390,7 +390,7 @@ describe('Instance', () => {
         name: 'slow-stop',
         host: 'localhost',
         port: 3000,
-        async start(_opts, { emitter }) {
+        async start({ emitter }) {
           startCalls++;
           emitter.emit('listening', undefined);
         },
@@ -426,7 +426,7 @@ describe('Instance', () => {
         name: 'eventer',
         host: 'localhost',
         port: 3000,
-        async start(_opts, { emitter }) {
+        async start({ emitter }) {
           emitter.emit('message', 'hello');
           emitter.emit('message', 'world');
           emitter.emit('listening', undefined);
@@ -448,7 +448,7 @@ describe('Instance', () => {
         name: 'buffered',
         host: 'localhost',
         port: 3000,
-        async start(_opts, { emitter }) {
+        async start({ emitter }) {
           for (let i = 0; i < 5; i++) {
             emitter.emit('message', `msg-${i}`);
           }
@@ -468,7 +468,7 @@ describe('Instance', () => {
         name: 'limited',
         host: 'localhost',
         port: 3000,
-        async start(_opts, { emitter }) {
+        async start({ emitter }) {
           for (let i = 0; i < 10; i++) {
             emitter.emit('message', `msg-${i}`);
           }
@@ -488,7 +488,7 @@ describe('Instance', () => {
         name: 'snapshot',
         host: 'localhost',
         port: 3000,
-        async start(_opts, { emitter }) {
+        async start({ emitter }) {
           emitter.emit('message', 'one');
           emitter.emit('listening', undefined);
         },
@@ -509,7 +509,7 @@ describe('Instance', () => {
         name: 'clearable',
         host: 'localhost',
         port: 3000,
-        async start(_opts, { emitter }) {
+        async start({ emitter }) {
           emitter.emit('message', 'test');
           emitter.emit('listening', undefined);
         },
@@ -548,7 +548,7 @@ describe('Instance', () => {
         name: 'diagnostic-timeout',
         host: 'localhost',
         port: 3000,
-        async start(_options, { emitter, setStartDiagnostics }) {
+        async start({ emitter, setStartDiagnostics }) {
           setStartDiagnostics({
             phase: 'readiness check',
             command: 'chaind start --home /chain',
@@ -577,7 +577,7 @@ describe('Instance', () => {
         name: 'diagnostic-failure',
         host: 'localhost',
         port: 3000,
-        async start(_options, { emitter, setStartDiagnostics }) {
+        async start({ emitter, setStartDiagnostics }) {
           setStartDiagnostics({ phase: 'init', command: 'chaind init validator' });
           emitter.emit('message', 'panic: invalid genesis\n');
           throw new Error('exit code 1');

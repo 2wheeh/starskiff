@@ -11,12 +11,9 @@
  * Regenerate by re-serializing tests/e2e/testdata/evm-preinstalls.json.
  */
 
-/** A contract preinstalled at genesis via `app_state.evm.preinstalls`. */
-export type EvmPreinstall = {
-  name: string
-  address: string
-  code: string
-}
+import type { EvmPreinstall } from '../evm/types.js'
+
+export type { EvmPreinstall }
 
 export const MAROO_PREINSTALLS: readonly EvmPreinstall[] = [
   {

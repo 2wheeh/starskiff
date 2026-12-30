@@ -145,13 +145,11 @@ describe('smoke test (built output)', () => {
       expect(inst.evmUrl).toBe('http://localhost:18545')
     })
 
-    it('allows extending built-in chains with Cosmos.extension()', () => {
-      const fastWasmd = Instance.wasmd.extend(
-        Cosmos.extension({
-          defaults: { chainId: 'fast-wasm-1' },
-          configToml: { 'consensus.timeout_commit': '300ms' },
-        }),
-      )
+    it('allows extending built-in chains with a declarative ChainConfig', () => {
+      const fastWasmd = Instance.wasmd.extend({
+        defaults: { chainId: 'fast-wasm-1' },
+        configToml: { 'consensus.timeout_commit': '300ms' },
+      })
       const inst = fastWasmd()
       expect(inst.chainId).toBe('fast-wasm-1')
       expect(inst.name).toBe('wasmd')

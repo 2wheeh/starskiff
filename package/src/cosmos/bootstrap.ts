@@ -4,7 +4,6 @@ import path from 'node:path'
 import type {
   InstanceDefinition,
   InstanceStartContext,
-  InstanceStartOptions,
 } from '../instance/types.js'
 import { allocatePorts } from '../ports.js'
 import {
@@ -215,7 +214,6 @@ export function createCosmosBootstrap(input: BootstrapInput): InstanceDefinition
     get apiUrl() { return requireUrl('api', 'api') },
 
     async start(
-      _options: InstanceStartOptions,
       { emitter, signal, setStartDiagnostics, setEndpoint }: InstanceStartContext,
     ) {
       const attempt = createAttempt(setEndpoint)

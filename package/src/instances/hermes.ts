@@ -142,7 +142,7 @@ export const hermes = define((parameters: HermesParameters) => {
     host: 'localhost',
     port: telemetryPort,
 
-    async start(_opts, { emitter, signal, setStartDiagnostics }) {
+    async start({ emitter, signal, setStartDiagnostics }) {
       const attempt = createAttempt();
       activeAttempt = attempt;
       const { homeDir } = attempt;
