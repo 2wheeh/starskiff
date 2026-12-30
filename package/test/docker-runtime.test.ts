@@ -86,7 +86,8 @@ describe('injection-required instances', () => {
     expect(testnet.name).toBe('marood')
     expect(testnet.denom).toBe('atmaroo')
     expect(testnet.feeDenom).toBe('atokrw')
-    expect(testnet.evmChainId).toBe(450815)
+    expect(testnet.evmChainId).toBe(4100101)
+    expect(testnet.chainId).toBe('maroo-testnet-2')
 
     const mainnet = Instance.marood({
       image: 'my/marood:private',
@@ -311,7 +312,7 @@ describe('marood Privacy ZK artifacts', () => {
 
   it('ignores inherited genesis files when artifacts are embedded in the image', () => {
     const runtime = resolveMaroodPrivacyZkRuntime(undefined, true)
-    const args = runArgs({ image: 'maroo:v0.12.0', homeDir: '/tmp/chain', runtime }, 'marood', ['init', 'validator'])
+    const args = runArgs({ image: 'maroo:v0.13.0', homeDir: '/tmp/chain', runtime }, 'marood', ['init', 'validator'])
     expect(args).toContain('MAROO_PRIVACY_GENESIS=')
     expect(runtime.environment).toBeUndefined()
     expect(runtime.mounts).toBeUndefined()

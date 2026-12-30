@@ -29,13 +29,13 @@ afterAll(() => fs.rmSync(directory, { recursive: true, force: true }));
 // testAccounts addresses.
 const MAROO_AGENT_IDENTITY_REGISTRY = 'maroo1sqzqqqqqqqqqqqqqqqqqqqqqqqqqqqqplfm99t';
 const MAROO_AGENT_REPUTATION_REGISTRY = 'maroo1sqzqqqqqqqqqqqqqqqqqqqqqqqqqqqqz36wnt5';
-const MAROO_EAS_SCHEMA_REGISTRY_CONTRACT = 'maroo1zqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxckxhzt';
-const MAROO_EAS_CONTRACT = 'maroo1zqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq89qjzle';
-const MAROO_EAS_INDEXER_CONTRACT = 'maroo1zqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqg6dp7qp';
+const MAROO_EAS_SCHEMA_REGISTRY_CONTRACT = 'maroo1qsgqqqqqqqqqqqqqqqqqqqqqqqqqqvqp5p43dg';
+const MAROO_EAS_CONTRACT = 'maroo1qsgqqqqqqqqqqqqqqqqqqqqqqqqqqvqz6jq8rh';
+const MAROO_EAS_INDEXER_CONTRACT = 'maroo1qsgqqqqqqqqqqqqqqqqqqqqqqqqqqvqr8y5j79';
 
 /** Unit tests for `patchMaroodGenesis` — see marood.ts for the rationale. */
 
-/** Bare-`marood init`-shaped genesis (v0.12): every touched module present but unseeded. */
+/** Bare-`marood init`-shaped genesis (v0.13): every touched module present but unseeded. */
 function fixtureGenesis(): Cosmos.Genesis {
   return {
     app_state: {
@@ -127,7 +127,7 @@ describe('patchMaroodGenesis', () => {
 });
 
 describe('Privacy policy ownership', () => {
-  const privacyAddress = 'maroo1zqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqt575gw7';
+  const privacyAddress = 'maroo1qsgqqqqqqqqqqqqqqqqqqqqqqqqqq5qqswxfqj';
   const policyAdmin = 'maroo1cml96vmptgw99syqrrz8az79xer2pcgp9vckp5';
 
   function policyFixture() {
@@ -203,11 +203,38 @@ describe('fresh Privacy V4 input', () => {
 });
 
 describe('maroo runtime defaults', () => {
-  it('enables registered static precompiles without Osaka-native P256 or retired IBC/Bank contracts', () => {
+  it('enables registered static precompiles with the v0.13 0x0410 prefix and without P256 or retired IBC/Bank contracts', () => {
     expect(MAROO_DEFAULT_PRECOMPILES).toHaveLength(10);
     for (const suffix of ['0100', '0802', '0804', '0807']) {
       expect(MAROO_DEFAULT_PRECOMPILES.some((address) => address.endsWith(suffix))).toBe(false);
     }
+    for (const address of [
+      '0x0410000000000000000000000000000000001000',
+      '0x0410000000000000000000000000000000002000',
+      '0x0410000000000000000000000000000000003000',
+      '0x0410000000000000000000000000000000004000',
+      '0x0410000000000000000000000000000000005000',
+    ]) {
+      expect(MAROO_DEFAULT_PRECOMPILES).toContain(address);
+    }
+    expect(MAROO_DEFAULT_PRECOMPILES.some((address) => address.startsWith('0x1000'))).toBe(false);
+  });
+
+  it('seeds EAS preinstalls at the v0.13 0x0410 addresses with no legacy 0x1000 entries', () => {
+    const result = patchMaroodGenesis(fixtureGenesis(), {
+      preset: MAROO_NETWORKS.testnet,
+      privacyGenesis,
+      preinstalls: MAROO_PREINSTALLS,
+    });
+    const addresses = ((result.app_state as any).evm.preinstalls as { address: string }[]).map((p) => p.address);
+    for (const address of [
+      '0x0410000000000000000000000000000000003001',
+      '0x0410000000000000000000000000000000003002',
+      '0x0410000000000000000000000000000000003003',
+    ]) {
+      expect(addresses).toContain(address);
+    }
+    expect(addresses.some((address) => address.toLowerCase().startsWith('0x1000'))).toBe(false);
   });
 
 });

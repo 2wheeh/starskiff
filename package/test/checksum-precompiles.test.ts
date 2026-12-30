@@ -25,7 +25,7 @@ describe('toChecksumAddress', () => {
     expect(toChecksumAddress(checksummed)).toBe(checksummed);
   });
 
-  it('preserves the maroo agent precompile address casing (…000a → …000A)', () => {
+  it('preserves mixed-case EIP-55 casing for the legacy maroo v0.12 agent precompile address (…000a → …000A)', () => {
     expect(toChecksumAddress('0x100000000000000000000000000000000000000a')).toBe(
       '0x100000000000000000000000000000000000000A',
     );
@@ -56,9 +56,9 @@ describe('normalizeActiveStaticPrecompiles', () => {
   it('the maroo default precompile set stays casing-correct and Go-sorted after normalization', () => {
     const result = normalizeActiveStaticPrecompiles(Instance.marood.defaultPrecompiles);
 
-    expect(result).toContain('0x100000000000000000000000000000000000000A');
-    expect(result).toContain('0x100000000000000000000000000000000000000b');
-    expect(result).not.toContain('0x100000000000000000000000000000000000000a');
+    expect(result).toEqual([...Instance.marood.defaultPrecompiles]);
+    expect(result).toContain('0x0410000000000000000000000000000000004000');
+    expect(result).toContain('0x0410000000000000000000000000000000005000');
 
     // Go's `slices.IsSorted` on the stored strings == plain ascending order.
     expect(result.every((value, i) => i === 0 || result[i - 1] <= value)).toBe(true);

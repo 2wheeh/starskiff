@@ -48,7 +48,7 @@ describe('smoke test (built output)', () => {
       expect(Instance.wasmd.defaultImage).toMatch(/^cosmwasm\/wasmd:/)
       expect(Instance.xplad.defaultImage).toMatch(/^ghcr\.io\/xpladev\/xpla:/)
       expect(Instance.xplad.defaultPrecompiles.length).toBeGreaterThan(0)
-      expect(Instance.marood.networks.testnet.evmChainId).toBe(450815)
+      expect(Instance.marood.networks.testnet.evmChainId).toBe(4100101)
     })
   })
 

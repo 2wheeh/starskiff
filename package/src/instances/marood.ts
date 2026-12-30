@@ -30,7 +30,7 @@ export type MaroodNetworkPreset = {
 }
 
 /**
- * maroo network presets (`mainnet` 815 / `testnet` 450815 matching viem's `marooTestnet`).
+ * maroo network presets (`mainnet` 815 / `testnet` 4100101, `maroo-testnet-2`).
  */
 export const MAROO_NETWORKS: Record<MaroodNetwork, MaroodNetworkPreset> = {
   mainnet: {
@@ -43,8 +43,8 @@ export const MAROO_NETWORKS: Record<MaroodNetwork, MaroodNetworkPreset> = {
     currencyName: 'OKRW Token',
   },
   testnet: {
-    evmChainId: 450815,
-    chainId: 'maroo_450815-1',
+    evmChainId: 4100101,
+    chainId: 'maroo-testnet-2',
     bondDenom: 'atmaroo',
     feeDenom: 'atokrw',
     displayDenom: 'tokrw',
@@ -60,18 +60,18 @@ export const MAROO_DEFAULT_PRECOMPILES: readonly string[] = [
   '0x0000000000000000000000000000000000000801', // Distribution
   '0x0000000000000000000000000000000000000805', // Gov
   '0x0000000000000000000000000000000000000806', // Slashing
-  '0x1000000000000000000000000000000000000001', // OKRW
-  '0x1000000000000000000000000000000000000005', // PCL
-  '0x1000000000000000000000000000000000000009', // EAS
-  '0x100000000000000000000000000000000000000A', // Agent
-  '0x100000000000000000000000000000000000000b', // Privacy
+  '0x0410000000000000000000000000000000001000', // OKRW
+  '0x0410000000000000000000000000000000002000', // PCL
+  '0x0410000000000000000000000000000000003000', // EAS
+  '0x0410000000000000000000000000000000004000', // Agent
+  '0x0410000000000000000000000000000000005000', // Privacy
 ]
 
 const MAROO_AGENT_IDENTITY_REGISTRY = 'maroo1sqzqqqqqqqqqqqqqqqqqqqqqqqqqqqqplfm99t'
 const MAROO_AGENT_REPUTATION_REGISTRY = 'maroo1sqzqqqqqqqqqqqqqqqqqqqqqqqqqqqqz36wnt5'
-const MAROO_EAS_SCHEMA_REGISTRY_CONTRACT = 'maroo1zqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxckxhzt'
-const MAROO_EAS_CONTRACT = 'maroo1zqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq89qjzle'
-const MAROO_EAS_INDEXER_CONTRACT = 'maroo1zqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqg6dp7qp'
+const MAROO_EAS_SCHEMA_REGISTRY_CONTRACT = 'maroo1qsgqqqqqqqqqqqqqqqqqqqqqqqqqqvqp5p43dg'
+const MAROO_EAS_CONTRACT = 'maroo1qsgqqqqqqqqqqqqqqqqqqqqqqqqqqvqz6jq8rh'
+const MAROO_EAS_INDEXER_CONTRACT = 'maroo1qsgqqqqqqqqqqqqqqqqqqqqqqqqqqvqr8y5j79'
 
 /** Default ERC-4337 v0.6, v0.8, and v0.9 entrypoints, in bech32. */
 export const MAROO_DEFAULT_PCL_ENTRYPOINTS: readonly string[] = [
@@ -110,7 +110,7 @@ const PRIVACY_ZK_CONTAINER_DIRECTORY = '/starskiff/privacy-zk-artifacts'
 const PRIVACY_ZK_ARTIFACT_DIR_ENV = 'CLAIRVEIL_PRIVACY_ZK_ARTIFACT_DIR'
 const PRIVACY_ZK_PREFLIGHT_MODE_ENV = 'CLAIRVEIL_PRIVACY_ZK_PREFLIGHT_MODE'
 const PRIVACY_ZK_RUNTIME_ENVIRONMENT_ENV = 'CLAIRVEIL_PRIVACY_ZK_RUNTIME_ENVIRONMENT'
-const MAROO_PRIVACY_PRECOMPILE = 'maroo1zqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqt575gw7'
+const MAROO_PRIVACY_PRECOMPILE = 'maroo1qsgqqqqqqqqqqqqqqqqqqqqqqqqqq5qqswxfqj'
 
 function assertValidPrivacyZkArtifactsDir(artifacts: MaroodPrivacyZkArtifacts): void {
   if (typeof artifacts.directory !== 'string' || !path.isAbsolute(artifacts.directory)) {
@@ -300,7 +300,7 @@ const marooExtension = Cosmos.extension<
 })
 
 /**
- * Defines a marood (maroo v0.12) instance — split bond/fee denom model
+ * Defines a marood (maroo v0.13) instance — split bond/fee denom model
  * (`(at)maroo` / `a(t)okrw`), private node source (requires `image` or `binary`),
  * Privacy V4 genesis, and maroo preinstalls/precompiles.
  */
