@@ -1,9 +1,9 @@
 import * as Cosmos from '../cosmos/index.js'
 import * as Evm from '../evm/index.js'
 
-/** Official Sei v6.8.0 multi-arch image, pinned by digest. */
+/** Official Sei v6.8.1 multi-arch image, pinned by digest. */
 export const SEID_DEFAULT_IMAGE =
-  'ghcr.io/sei-protocol/sei@sha256:614b8219c1e2786ad8eaf9ba31c209cfc542f032a7c09649422ec4a15b62c666'
+  'ghcr.io/sei-protocol/sei@sha256:c5db874367a3a8f31af5208d639bf1473b0e78e642adadffaa4f73f0cb9aedee'
 
 const PUBLIC_SEI_CHAIN_IDS = new Set(['pacific-1', 'atlantic-2', 'arctic-1'])
 

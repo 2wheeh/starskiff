@@ -68,6 +68,9 @@ export function defaultValidatorAmounts(decimals: number): {
 export function patchDenom(genesis: Genesis, bondDenom: string, feeDenom: string): Genesis {
   if (genesis.app_state.staking?.params) {
     genesis.app_state.staking.params.bond_denom = bondDenom
+    if (genesis.app_state.staking.params.key_rotation_fee) {
+      genesis.app_state.staking.params.key_rotation_fee.denom = bondDenom
+    }
   }
   if (genesis.app_state.mint?.params) {
     genesis.app_state.mint.params.mint_denom = bondDenom
