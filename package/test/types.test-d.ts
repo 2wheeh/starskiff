@@ -258,6 +258,15 @@ voidExt().nonExistentProp
 // Concrete return objects still infer precisely
 const typedExt = Instance.simd.extend(Cosmos.extension(() => ({ customProp: 42 })))
 expectTypeOf(typedExt().customProp).toBeNumber()
+expectTypeOf(typedExt.extend(Cosmos.extension(() => ({ anotherProp: 'ok' })))().anotherProp).toBeString()
+// @ts-expect-error Extensions cannot register duplicate instance properties.
+typedExt.extend(Cosmos.extension(() => ({ customProp: 99 })))
+typedExt.extend(
+  // @ts-expect-error ChainConfig overload must not accept extensions carrying setup().
+  Object.assign(Cosmos.extension(() => ({ customProp: 99 })), { validate() {} }),
+)
+// @ts-expect-error evmd already exposes evmPort/evmUrl/evmChainId from Evm.cosmos.
+Instance.evmd.extend(Evm.endpoint())
 
 // Explicitly typed string-indexed extensions keep their declared properties
 type IndexedMetrics = {
@@ -268,6 +277,37 @@ const indexedExt = Instance.simd.extend(
   Cosmos.extension<{}, IndexedMetrics>(() => ({ requestCount: 1 })),
 )
 expectTypeOf(indexedExt().requestCount).toBeNumber()
+// Adding a non-overlapping property after an index-signature extension is allowed.
+const indexedPlusOther = indexedExt.extend(Cosmos.extension(() => ({ other: 2 })))
+expectTypeOf(indexedPlusOther().other).toBeNumber()
+// @ts-expect-error Duplicate explicitly declared property after an index-signature extension is rejected.
+indexedExt.extend(Cosmos.extension(() => ({ requestCount: 2 })))
+Instance.simd.extend(Cosmos.extension(() => ({ requestCount: 1 }))).extend(
+  // @ts-expect-error Adding an index-signature extension that redeclares an earlier property is rejected.
+  Cosmos.extension<{}, IndexedMetrics>(() => ({ requestCount: 2 })),
+)
+Instance.simd.extend(Cosmos.extension(() => ({ 1: 'one' }))).extend(
+  // @ts-expect-error Numeric and string equivalent property keys collide at runtime.
+  Cosmos.extension(() => ({ '1': 1 })),
+)
+
+// Template-literal index signatures exclude non-specific keys symmetrically
+type MetricRecord = {
+  [key: `metric_${string}`]: number
+  metric_x: number
+}
+const metricExt = Instance.simd.extend(
+  Cosmos.extension<{}, MetricRecord>(() => ({ metric_x: 1 })),
+)
+expectTypeOf(metricExt.extend(Cosmos.extension(() => ({ metric_y: 2 })))().metric_y).toBeNumber()
+metricExt.extend(
+  // @ts-expect-error Redeclaring explicit key from template-literal indexed extension is rejected.
+  Cosmos.extension(() => ({ metric_x: 2 })),
+)
+Instance.simd.extend(Cosmos.extension(() => ({ metric_x: 1 }))).extend(
+  // @ts-expect-error Adding template-literal indexed extension redeclaring an earlier explicit key is rejected.
+  Cosmos.extension<{}, MetricRecord>(() => ({ metric_x: 2 })),
+)
 
 // Extension with required ExtraInstance must return it
 // @ts-expect-error Missing required return value for ExtraInstance.
@@ -310,6 +350,19 @@ Cosmos.define({
   binary: 'metad',
   // @ts-expect-error Cannot shadow read-only Function `name` property.
   meta: { name: 'nope' },
+})
+Cosmos.define({
+  name: 'bad-meta-default-image',
+  binary: 'metad',
+  // @ts-expect-error Cannot shadow reserved `defaultImage` factory property.
+  meta: { defaultImage: 'nope' },
+})
+Cosmos.define({
+  name: 'bad-meta-default-image-with-default',
+  binary: 'metad',
+  defaultImage: 'registry/metad:v1',
+  // @ts-expect-error Cannot shadow reserved `defaultImage` factory property even when defaultImage is set.
+  meta: { defaultImage: 'nope' },
 })
 
 // Low-level Instance.define still preserves extras and strict positional arguments

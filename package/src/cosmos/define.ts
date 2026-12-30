@@ -27,6 +27,8 @@ const DEFAULT_COSMOS_HD_PATH = "m/44'/118'/0'/0/0"
 
 const RESERVED_FACTORY_KEYS = new Set<PropertyKey>([
   'extend',
+  'defaultImage',
+  '__proto__',
   'name',
   'length',
   'prototype',
@@ -38,19 +40,25 @@ const RESERVED_FACTORY_KEYS = new Set<PropertyKey>([
   'toString',
 ])
 
-type ReservedFactoryKeys = 'extend' | keyof Function
+type ReservedFactoryKeys = 'extend' | 'defaultImage' | '__proto__' | keyof Function
 
 type SafeFactoryMeta<T extends Record<string, unknown>> =
   Extract<keyof T, ReservedFactoryKeys> extends never ? T : never
 
-function assertSafeFactoryMeta(meta: Record<string, unknown>): void {
+function snapshotSafeFactoryMeta(meta: Record<string, unknown>): Record<PropertyKey, unknown> {
+  const snapshot: Record<PropertyKey, unknown> = Object.create(null)
   for (const key of Reflect.ownKeys(meta)) {
     if (RESERVED_FACTORY_KEYS.has(key)) {
       throw new Error(
         `Cosmos chain metadata cannot override reserved factory property "${String(key)}".`,
       )
     }
+    const descriptor = Object.getOwnPropertyDescriptor(meta, key)
+    if (descriptor?.enumerable) {
+      snapshot[key] = descriptor.get ? descriptor.get.call(meta) : descriptor.value
+    }
   }
+  return snapshot
 }
 
 const RESERVED_INSTANCE_KEYS = new Set<PropertyKey>([
@@ -165,6 +173,16 @@ type RequiredKeys<T> = T extends unknown
   ? { [K in keyof T]-?: {} extends Pick<T, K> ? never : K }[keyof T]
   : never
 
+type KnownKeys<T> = T extends unknown
+  ? keyof {
+      [K in keyof T as {} extends Record<K, unknown>
+        ? never
+        : K extends number
+          ? `${K}`
+          : K]: never
+    }
+  : never
+
 /**
  * Callable Cosmos chain factory returned by `Cosmos.define(...)` and `.extend(...)`.
  *
@@ -182,7 +200,7 @@ export type ChainFactory<
     : [parameters: Params, options?: Options]
 ) => CosmosInstance & ExtraInstance) & {
   /** Compose a declarative {@link ChainConfig} preset on top of this chain. */
-  extend(config: ChainConfig): ChainFactory<Params, ExtraInstance, Meta, Omitted>
+  extend(config: ChainConfig & { setup?: never }): ChainFactory<Params, ExtraInstance, Meta, Omitted>
   /** Compose a dynamic {@link Extension} (such as `Evm.cosmos(...)`) on top of this chain. */
   extend<
     ExtraParams extends Record<string, unknown> = {},
@@ -191,7 +209,10 @@ export type ChainFactory<
     extension: Extension<ExtraParams, ExtInstance> &
       (Extract<RequiredKeys<ExtraParams>, Omitted> extends never
         ? unknown
-        : { readonly __omittedParameterRequired: Extract<RequiredKeys<ExtraParams>, Omitted> }),
+        : { readonly __omittedParameterRequired: Extract<RequiredKeys<ExtraParams>, Omitted> }) &
+      (Extract<KnownKeys<ExtInstance>, KnownKeys<ExtraInstance>> extends never
+        ? unknown
+        : { readonly __duplicateInstanceProperty: Extract<KnownKeys<ExtInstance>, KnownKeys<ExtraInstance>> }),
   ): ChainFactory<
     Params & DistributiveOmit<ExtraParams, Omitted>,
     ExtraInstance & ExtInstance,
@@ -219,6 +240,7 @@ function buildChainFactory<
   baseOptions: DefineOptions<string | undefined, Record<string, unknown>, keyof BaseParameters & string>,
   extensions: readonly Extension<any, any>[],
   meta: Meta,
+  defaultImage: string | undefined,
 ): ChainFactory<Params, ExtraInstance, Meta, Omitted> {
   const omittedKeys = baseOptions.omit ?? []
 
@@ -238,7 +260,7 @@ function buildChainFactory<
     }
 
     const host = 'localhost'
-    const image = resolveInstanceImage(baseOptions.name, params, baseOptions.defaultImage)
+    const image = resolveInstanceImage(baseOptions.name, params, defaultImage)
     const binary = typeof params.binary === 'string' ? params.binary : baseOptions.binary
 
     // 2-layer identity precedence: defaults < user params
@@ -350,9 +372,18 @@ function buildChainFactory<
     const plan: ChainPlan = {
       configure: applyConfig,
       addPort(portName, explicitPort) {
+        if (typeof portName !== 'string' || portName.trim() === '') {
+          throw new Error('Cosmos extension port name must be a non-empty string.')
+        }
+        if (portName === '__proto__') {
+          throw new Error('Cosmos extension cannot use "__proto__" as a port name.')
+        }
+        if (Object.prototype.hasOwnProperty.call(portSpecs, portName)) {
+          throw new Error(`Cosmos extension cannot register duplicate port "${portName}".`)
+        }
         if (explicitPort !== undefined) assertValidPort(portName, explicitPort)
+        assertDistinctPortSpecs({ ...portSpecs, [portName]: explicitPort })
         portSpecs[portName] = explicitPort
-        assertDistinctPortSpecs(portSpecs)
         livePorts[portName] = explicitPort ?? 0
         return () => livePorts[portName] ?? 0
       },
@@ -363,7 +394,7 @@ function buildChainFactory<
       },
     }
 
-    const extraDescriptors: PropertyDescriptorMap = {}
+    const extraDescriptors: PropertyDescriptorMap = Object.create(null)
     for (const ext of extensions) {
       const exposed = ext.setup({ params, plan, host })
       if (exposed && typeof exposed === 'object') {
@@ -371,6 +402,11 @@ function buildChainFactory<
           if (RESERVED_INSTANCE_KEYS.has(key)) {
             throw new Error(
               `Cosmos extension cannot override reserved instance property "${String(key)}".`,
+            )
+          }
+          if (Object.prototype.hasOwnProperty.call(extraDescriptors, key)) {
+            throw new Error(
+              `Cosmos extension cannot register duplicate instance property "${String(key)}".`,
             )
           }
           extraDescriptors[key] = Object.getOwnPropertyDescriptor(exposed, key)!
@@ -438,10 +474,9 @@ function buildChainFactory<
     const ext: Extension<any, any> = isExtension(configOrExtension)
       ? configOrExtension
       : { setup({ plan }) { plan.configure(configOrExtension) } }
-    return buildChainFactory(baseOptions, [...extensions, ext], meta) as any
+    return buildChainFactory(baseOptions, [...extensions, ext], meta, defaultImage) as any
   }
 
-  assertSafeFactoryMeta(meta)
   return Object.assign(factory, meta)
 }
 
@@ -463,14 +498,21 @@ export function define<
 ): ChainFactory<
   DistributiveOmit<BaseParameters & DefaultSourceFor<DefaultImage>, OmitKeys>,
   {},
-  Omit<DefaultImageMeta<DefaultImage>, keyof Meta> & Meta,
+  DefaultImageMeta<DefaultImage> & Meta,
   OmitKeys
 > {
-  const defaultMeta = options.defaultImage !== undefined ? { defaultImage: options.defaultImage } : {}
-  const meta = { ...defaultMeta, ...options.meta } as Omit<DefaultImageMeta<DefaultImage>, keyof Meta> & Meta
+  const userMeta = options.meta
+  const safeUserMeta = userMeta ? snapshotSafeFactoryMeta(userMeta) : undefined
+  const defaultImage = options.defaultImage
+  const meta = Object.assign(
+    Object.create(null),
+    defaultImage !== undefined ? { defaultImage } : undefined,
+    safeUserMeta,
+  ) as DefaultImageMeta<DefaultImage> & Meta
   return buildChainFactory(
     options as DefineOptions<string | undefined, Record<string, unknown>, keyof BaseParameters & string>,
     [],
     meta,
+    defaultImage,
   )
 }
