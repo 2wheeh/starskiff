@@ -105,6 +105,56 @@ describe('generateHermesConfig', () => {
     }
   });
 
+  it('rejects empty chains, blank or duplicate chainId, and invalid ports', () => {
+    expect(() => generateHermesConfig({ chains: [], gasPrice: '0.025', telemetryPort: 3001 })).toThrow(
+      /must contain at least one chain/,
+    );
+
+    for (const badId of ['', '   ']) {
+      expect(() =>
+        generateHermesConfig({ chains: [fakeChain({ chainId: badId })], gasPrice: '0.025', telemetryPort: 3001 }),
+      ).toThrow(/must have a non-empty chainId/);
+    }
+
+    for (const paddedId of [' a', 'a ', ' a ']) {
+      expect(() =>
+        generateHermesConfig({
+          chains: [fakeChain({ chainId: 'a' }), fakeChain({ chainId: paddedId, port: 36657, grpcPort: 19090 })],
+          gasPrice: '0.025',
+          telemetryPort: 3001,
+        }),
+      ).toThrow(/cannot contain leading or trailing whitespace/);
+    }
+
+    const deduped = fakeChain({ chainId: 'same-ref-1' });
+    const dedupedConfig = parse(
+      generateHermesConfig({ chains: [deduped, deduped], gasPrice: '0.025', telemetryPort: 3001 }),
+    ) as any;
+    expect(dedupedConfig.chains).toHaveLength(1);
+    expect(dedupedConfig.chains[0].id).toBe('same-ref-1');
+
+    const dupA = fakeChain({ chainId: 'chain-a-1' });
+    const dupB = fakeChain({ chainId: 'chain-a-1', port: 36657, grpcPort: 19090 });
+    expect(() => generateHermesConfig({ chains: [dupA, dupB], gasPrice: '0.025', telemetryPort: 3001 })).toThrow(
+      /duplicate chainId "chain-a-1" across distinct chain instances/,
+    );
+
+    for (const badPort of [0, 65536, 70000, 1.5, -1, Number.NaN]) {
+      expect(() =>
+        generateHermesConfig({ chains: [fakeChain()], gasPrice: '0.025', telemetryPort: badPort }),
+      ).toThrow(/Invalid port "telemetryPort"/);
+    }
+
+    for (const badPort of [0, 65536, -1, 1.5]) {
+      expect(() =>
+        generateHermesConfig({ chains: [fakeChain({ port: badPort })], gasPrice: '0.025', telemetryPort: 3001 }),
+      ).toThrow(/has no assigned RPC port/);
+      expect(() =>
+        generateHermesConfig({ chains: [fakeChain({ grpcPort: badPort })], gasPrice: '0.025', telemetryPort: 3001 }),
+      ).toThrow(/has no assigned gRPC port/);
+    }
+  });
+
   it('rejects unsupported derivation types and ethermint derivation without pkTypeUrl', () => {
     expect(() =>
       generateHermesConfig({
@@ -148,6 +198,120 @@ describe('generateHermesConfig', () => {
     }));
     const output = execFileSync('hermes', ['--config', configPath, 'config', 'validate'], { encoding: 'utf-8' });
     expect(output).toMatch(/SUCCESS configuration is valid/i);
+  });
+});
+
+describe('Instance.hermes construction validation', () => {
+  const chainA = fakeChain({ chainId: 'chain-a-1' });
+  const chainB = fakeChain({ chainId: 'chain-b-1', port: 36657, grpcPort: 19090 });
+  const chainC = fakeChain({ chainId: 'chain-c-1', port: 46657, grpcPort: 29090 });
+
+  it('rejects empty channels, malformed pairs, self-pairs, duplicate chainIds, and blank chainIds synchronously', () => {
+    expect(() => hermes({ channels: [], mnemonic: 'test' })).toThrow(
+      /must contain at least one \[chainA, chainB\] pair/,
+    );
+
+    expect(() => hermes({ channels: [[chainA] as any], mnemonic: 'test' })).toThrow(
+      /each entry in "channels" must be a \[chainA, chainB\] pair/,
+    );
+
+    expect(() => hermes({ channels: [[chainA, chainA]], mnemonic: 'test' })).toThrow(
+      /cannot relay chain "chain-a-1" to itself/,
+    );
+
+    const dupA = fakeChain({ chainId: 'chain-a-1', port: 56657, grpcPort: 39090 });
+    expect(() => hermes({ channels: [[chainA, dupA]], mnemonic: 'test' })).toThrow(
+      /cannot relay chain "chain-a-1" to itself/,
+    );
+
+    expect(() =>
+      hermes({ channels: [[chainA, chainB], [dupA, chainC]], mnemonic: 'test' }),
+    ).toThrow(/duplicate chainId "chain-a-1" across distinct chain instances/);
+
+    for (const badId of ['', '   ']) {
+      expect(() =>
+        hermes({ channels: [[fakeChain({ chainId: badId }), chainB]], mnemonic: 'test' }),
+      ).toThrow(/must have a non-empty chainId/);
+    }
+
+    expect(() =>
+      hermes({ channels: [[fakeChain({ chainId: 'a' }), fakeChain({ chainId: ' a ', port: 56657, grpcPort: 39090 })]], mnemonic: 'test' }),
+    ).toThrow(/cannot relay chain "a" to itself/);
+
+    expect(() =>
+      hermes({
+        channels: [[fakeChain({ chainId: 'a' }), chainB], [fakeChain({ chainId: ' a ', port: 56657, grpcPort: 39090 }), chainC]],
+        mnemonic: 'test',
+      }),
+    ).toThrow(/cannot contain leading or trailing whitespace/);
+
+    expect(() =>
+      hermes({ channels: [[null as any, chainB]], mnemonic: 'test' }),
+    ).toThrow(/each entry in "channels" must be a \[chainA, chainB\] pair/);
+
+    const sparseChannels: [CosmosInstance, CosmosInstance][] = [];
+    sparseChannels[1] = [chainA, chainB];
+    expect(() =>
+      hermes({ channels: sparseChannels, mnemonic: 'test' }),
+    ).toThrow(/each entry in "channels" must be a \[chainA, chainB\] pair/);
+
+    expect(() =>
+      hermes({ channels: [[chainA, chainB], [chainB, chainC]], mnemonic: 'test' }),
+    ).not.toThrow();
+  });
+
+  it('rejects whitespace-padded chainId mutated before start() and isolates channel array mutation', async () => {
+    const markerFile = path.join(makeTempDir('starskiff-h-'), 'spawned.txt');
+    const binary = fakeHermes(`fs.writeFileSync(${JSON.stringify(markerFile)}, 'spawned');`);
+
+    const mutableA = fakeChain({ chainId: 'chain-a-1' });
+    const mutableB = fakeChain({ chainId: 'chain-b-1', port: 36657, grpcPort: 19090 });
+    const channels: [CosmosInstance, CosmosInstance][] = [[mutableA, mutableB]];
+    const relayer = hermes({ binary, channels, mnemonic: 'test' });
+    channels.length = 0;
+
+    mutableB.chainId = ' chain-a-1 ';
+    await expect(relayer.start()).rejects.toThrow(/cannot contain leading or trailing whitespace/);
+    expect(fs.existsSync(markerFile)).toBe(false);
+
+    // Restoring a valid chainId lets the original relayer run (proving channels.length = 0 did not clear its snapshot).
+    mutableB.chainId = 'chain-b-1';
+    await relayer.start();
+    try {
+      expect(fs.existsSync(markerFile)).toBe(true);
+    } finally {
+      await relayer.stop();
+    }
+  });
+
+  it('rejects invalid gasPrice and telemetryPort synchronously at construction time', () => {
+    for (const badGasPrice of ['-1', 'abc']) {
+      expect(() =>
+        hermes({ channels: [[chainA, chainB]], mnemonic: 'test', gasPrice: badGasPrice }),
+      ).toThrow(/Invalid Hermes gasPrice/);
+    }
+
+    for (const badPort of [0, 70000, 1.5]) {
+      expect(() =>
+        hermes({ channels: [[chainA, chainB]], mnemonic: 'test', telemetryPort: badPort }),
+      ).toThrow(/Invalid port "telemetryPort"/);
+    }
+  });
+
+  it('allows construction with unstarted chains (port/grpcPort 0) and rejects start() before spawning binary', async () => {
+    const markerFile = path.join(makeTempDir('starskiff-h-'), 'spawned.txt');
+    const binary = fakeHermes(`fs.writeFileSync(${JSON.stringify(markerFile)}, 'spawned');`);
+
+    const unstartedA = fakeChain({ chainId: 'unstarted-a-1', port: 0, grpcPort: 0 });
+    const unstartedB = fakeChain({ chainId: 'unstarted-b-1', port: 0, grpcPort: 0 });
+    const relayer = hermes({ binary, channels: [[unstartedA, unstartedB]], mnemonic: 'test' });
+    await expect(relayer.start()).rejects.toThrow(/has no assigned RPC port \(got 0\)/);
+    expect(fs.existsSync(markerFile)).toBe(false);
+
+    const missingGrpcA = fakeChain({ chainId: 'missing-grpc-a-1', port: 26657, grpcPort: 0 });
+    const missingGrpcRelayer = hermes({ binary, channels: [[missingGrpcA, chainB]], mnemonic: 'test' });
+    await expect(missingGrpcRelayer.start()).rejects.toThrow(/has no assigned gRPC port \(got 0\)/);
+    expect(fs.existsSync(markerFile)).toBe(false);
   });
 });
 

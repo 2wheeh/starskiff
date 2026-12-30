@@ -8,6 +8,7 @@ import { stringify } from 'smol-toml';
 import { x, type Output } from 'tinyexec';
 import { define } from '../instance/define.js';
 import type { Instance as CosmosInstance } from '../cosmos/types.js';
+import { assertValidPort } from '../ports.js';
 import { createProcess, type Process } from '../runtime/process.js';
 
 export type HermesParameters = {
@@ -75,6 +76,55 @@ function parseGasPrice(gasPrice: string): number {
   return value;
 }
 
+function validateUniqueChains(chains: readonly CosmosInstance[], contextLabel: string): CosmosInstance[] {
+  if (!Array.isArray(chains) || chains.length === 0) {
+    throw new Error(`hermes: ${contextLabel} must contain at least one chain.`);
+  }
+  const seenByChainId = new Map<string, CosmosInstance>();
+  for (const chain of chains) {
+    if (!chain || typeof chain !== 'object') {
+      throw new Error('hermes: each chain entry must be a Cosmos instance.');
+    }
+    if (typeof chain.chainId !== 'string' || chain.chainId.trim() === '') {
+      throw new Error('hermes: chain must have a non-empty chainId.');
+    }
+    if (chain.chainId !== chain.chainId.trim()) {
+      throw new Error(`hermes: chainId "${chain.chainId}" cannot contain leading or trailing whitespace.`);
+    }
+    const existing = seenByChainId.get(chain.chainId);
+    if (existing !== undefined && existing !== chain) {
+      throw new Error(
+        `hermes: duplicate chainId "${chain.chainId}" across distinct chain instances.`,
+      );
+    }
+    seenByChainId.set(chain.chainId, chain);
+  }
+  return [...seenByChainId.values()];
+}
+
+function validateChannels(channels: [CosmosInstance, CosmosInstance][]): void {
+  if (!Array.isArray(channels) || channels.length === 0) {
+    throw new Error('hermes: "channels" must contain at least one [chainA, chainB] pair.');
+  }
+  for (const pair of channels) {
+    if (!Array.isArray(pair) || pair.length !== 2 || !pair[0] || !pair[1] || typeof pair[0] !== 'object' || typeof pair[1] !== 'object') {
+      throw new Error('hermes: each entry in "channels" must be a [chainA, chainB] pair.');
+    }
+    const [chainA, chainB] = pair;
+    const sameNonEmptyChainId =
+      typeof chainA.chainId === 'string' &&
+      typeof chainB.chainId === 'string' &&
+      chainA.chainId.trim() !== '' &&
+      chainA.chainId.trim() === chainB.chainId.trim();
+    if (chainA === chainB || sameNonEmptyChainId) {
+      throw new Error(
+        `hermes: channel pair cannot relay chain "${chainA.chainId}" to itself.`,
+      );
+    }
+  }
+  validateUniqueChains(channels.flat(), '"channels"');
+}
+
 /**
  * Defines a Hermes IBC relayer instance.
  *
@@ -106,7 +156,12 @@ export const hermes = define((parameters: HermesParameters) => {
     commandRetryDelayMs = 5_000,
   } = parameters;
 
-  const uniqueChains = [...new Set(channels.flat())];
+  validateChannels(channels);
+  parseGasPrice(gasPrice);
+  assertValidPort('telemetryPort', telemetryPort);
+
+  const channelPairs: [CosmosInstance, CosmosInstance][] = channels.map(([chainA, chainB]) => [chainA, chainB]);
+  const uniqueChains = [...new Set(channelPairs.flat())];
   const name = 'hermes';
   let activeAttempt: HermesAttempt | undefined;
 
@@ -337,7 +392,7 @@ export const hermes = define((parameters: HermesParameters) => {
         await run(['health-check']);
 
         // 4. Create clients, connection, and channel for each pair
-        for (const [chainA, chainB] of channels) {
+        for (const [chainA, chainB] of channelPairs) {
           debugLog(`creating client on ${chainA.chainId} -> ${chainB.chainId}`);
           const clientAOutput = await run(['create', 'client', '--host-chain', chainA.chainId, '--reference-chain', chainB.chainId]);
           debugLog(`creating client on ${chainB.chainId} -> ${chainA.chainId}`);
@@ -466,6 +521,21 @@ export function generateHermesConfig(opts: {
   telemetryPort: number;
 }): string {
   const price = parseGasPrice(opts.gasPrice);
+  assertValidPort('telemetryPort', opts.telemetryPort);
+  const uniqueChains = validateUniqueChains(opts.chains, '"chains"');
+
+  for (const chain of uniqueChains) {
+    if (!Number.isSafeInteger(chain.port) || chain.port < 1 || chain.port > 65535) {
+      throw new Error(
+        `hermes: chain "${chain.chainId}" has no assigned RPC port (got ${chain.port}) — call \`await chain.start()\` first or pass \`ports.rpc\` explicitly.`,
+      );
+    }
+    if (!Number.isSafeInteger(chain.grpcPort) || chain.grpcPort < 1 || chain.grpcPort > 65535) {
+      throw new Error(
+        `hermes: chain "${chain.chainId}" has no assigned gRPC port (got ${chain.grpcPort}) — call \`await chain.start()\` first or pass \`ports.grpc\` explicitly.`,
+      );
+    }
+  }
 
   return stringify({
     global: { log_level: 'info' },
@@ -477,7 +547,7 @@ export function generateHermesConfig(opts: {
     },
     rest: { enabled: false, host: '127.0.0.1', port: 3000 },
     telemetry: { enabled: false, host: '127.0.0.1', port: opts.telemetryPort },
-    chains: opts.chains.map((chain) => {
+    chains: uniqueChains.map((chain) => {
       const { type: derivation, pkTypeUrl } = chain.derivation;
       if (derivation !== 'cosmos' && derivation !== 'ethermint') {
         throw new Error(
