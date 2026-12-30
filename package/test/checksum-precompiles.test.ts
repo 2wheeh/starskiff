@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toChecksumAddress } from '../src/utils.js';
-import { normalizeActiveStaticPrecompiles } from '../src/evm/precompiles.js';
+import { normalizeActiveStaticPrecompiles, toChecksumAddress } from '../src/evm/precompiles.js';
 import { Instance } from '../src/index.js';
 
 /**

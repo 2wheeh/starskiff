@@ -1,7 +1,7 @@
 import { exec } from 'tinyexec'
 import type { Emitter } from 'mitt'
 import type { ChildProcess } from 'node:child_process'
-import { stripColors } from '../utils.js'
+import { stripVTControlCharacters } from 'node:util'
 
 export type EventTypes = {
   exit: number | null
@@ -79,15 +79,14 @@ async function terminate(
  */
 export function createProcess(name: string, options: ProcessOptions = {}): Process {
   const { killGracePeriod = 5_000 } = options
-  let child: ReturnType<typeof exec> | undefined
-  let childTerminated: Promise<void> | undefined
+  let active: { proc: ChildProcess; terminated: Promise<void> } | undefined
 
   return {
     start(command, args, { emitter, environment, resolver, signal }) {
       const { promise, resolve, reject } = Promise.withResolvers<void>()
       const errorMessages: string[] = []
 
-      child = exec(command, args, {
+      const child = exec(command, args, {
         signal,
         nodeOptions: { stdio: 'pipe', env: environment },
       })
@@ -102,7 +101,7 @@ export function createProcess(name: string, options: ProcessOptions = {}): Proce
           if (proc.pid === undefined) done()
         })
       })
-      childTerminated = terminated
+      active = { proc, terminated }
 
       async function kill() {
         await terminate(proc, terminated, killGracePeriod)
@@ -121,13 +120,13 @@ export function createProcess(name: string, options: ProcessOptions = {}): Proce
       })
 
       proc.stdout?.on('data', (data: Buffer) => {
-        const message = stripColors(data.toString())
+        const message = stripVTControlCharacters(data.toString())
         emitter.emit('message', message)
         emitter.emit('stdout', message)
       })
 
       proc.stderr?.on('data', (data: Buffer) => {
-        const message = stripColors(data.toString())
+        const message = stripVTControlCharacters(data.toString())
         errorMessages.push(message)
         if (errorMessages.length > 20) errorMessages.shift()
         emitter.emit('message', message)
@@ -148,25 +147,13 @@ export function createProcess(name: string, options: ProcessOptions = {}): Proce
     },
 
     async stop() {
-      const current = child
+      const current = active
       if (!current) return
-      const proc = current.process
-      const terminated = childTerminated ?? Promise.resolve()
-      if (!proc) {
-        if (child === current) {
-          child = undefined
-          childTerminated = undefined
-        }
-        return
-      }
 
       try {
-        await terminate(proc, terminated, killGracePeriod)
+        await terminate(current.proc, current.terminated, killGracePeriod)
       } finally {
-        if (child === current) {
-          child = undefined
-          childTerminated = undefined
-        }
+        if (active === current) active = undefined
       }
     },
   }

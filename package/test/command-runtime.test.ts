@@ -39,4 +39,21 @@ describe('container command runner environment', () => {
     expect(options.nodeOptions.env).toBe(process.env)
     expect(options.nodeOptions.env.STARSKIFF_CHAIN_ONLY).toBeUndefined()
   })
+
+  it('forwards input via tinyexec stdin option when supplied', async () => {
+    const runner = createCommandRunner({
+      binary: 'simd',
+      containerName: 'simd-test',
+      name: 'simd',
+      signal: new AbortController().signal,
+    })
+
+    await runner.run('/tmp/chain', ['keys', 'add', 'alice', '--recover'], {
+      input: 'my secret mnemonic\n',
+    })
+
+    expect(xMock).toHaveBeenCalledOnce()
+    const [, , options] = xMock.mock.calls[0] as [string, string[], { stdin?: string }]
+    expect(options.stdin).toBe('my secret mnemonic\n')
+  })
 })
