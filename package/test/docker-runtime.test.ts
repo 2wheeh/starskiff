@@ -321,7 +321,7 @@ describe('marood Privacy ZK artifacts', () => {
 
   it('ignores inherited genesis files when artifacts are embedded in the image', () => {
     const runtime = resolveMaroodPrivacyZkRuntime(undefined, true)
-    const args = runArgs({ image: 'maroo:v0.13.0', homeDir: '/tmp/chain', runtime }, 'marood', [
+    const args = runArgs({ image: 'maroo:v0.14.0', homeDir: '/tmp/chain', runtime }, 'marood', [
       'init',
       'validator',
     ])

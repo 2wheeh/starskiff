@@ -144,7 +144,7 @@ Instance.simd({ image: 'registry/simd:v1', binary: 'simd' })
 // @ts-expect-error Every shipped default-image wrapper uses the same exclusive source contract.
 Instance.evmd({ image: 'registry/evmd:v1', binary: 'evmd' })
 
-Instance.marood({ image: 'registry/marood:v0.13.0', privacyGenesis: marooFixtures.testnetGenesis })
+Instance.marood({ image: 'registry/marood:v0.14.0', privacyGenesis: marooFixtures.testnetGenesis })
 Instance.marood(
   { binary: 'marood', privacyGenesis: marooFixtures.mainnetGenesis, network: 'mainnet' },
   { timeout: 30_000 },
@@ -160,7 +160,7 @@ Instance.marood({
   privacyGenesis: marooFixtures.testnetGenesis,
 })
 // @ts-expect-error A fresh V4 genesis input is required.
-Instance.marood({ image: 'registry/marood:v0.13.0' })
+Instance.marood({ image: 'registry/marood:v0.14.0' })
 
 // Custom chains defined with Cosmos.define + Evm.* infer source and instance types automatically
 const customWithImage = Cosmos.define({

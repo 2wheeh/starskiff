@@ -315,7 +315,7 @@ const marooExtension = Cosmos.extension<
 })
 
 /**
- * Defines a marood (maroo v0.13) instance — split bond/fee denom model
+ * Defines a marood (maroo v0.14) instance — split bond/fee denom model
  * (`(at)maroo` / `a(t)okrw`), private node source (requires `image` or `binary`),
  * Privacy V4 genesis, and maroo preinstalls/precompiles.
  */

@@ -9,7 +9,7 @@ Clairveil artifact directory:
 Run from `package/`.
 
 ```sh
-MAROO_IMAGE=your-registry/maroo:v0.13.0 \
+MAROO_IMAGE=your-registry/maroo:v0.14.0 \
 MAROO_PRIVACY_GENESIS=/absolute/path/to/privacy-genesis.testnet.json \
 MAROO_MAINNET_PRIVACY_GENESIS=/absolute/path/to/privacy-genesis.mainnet.json \
 MAROO_PRIVACY_ZK_ARTIFACT_DIR=/absolute/path/to/artifacts \
