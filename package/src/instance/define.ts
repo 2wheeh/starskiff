@@ -1,4 +1,4 @@
-import mitt, { type Handler } from 'mitt'
+import mitt, { type Emitter, type Handler } from 'mitt'
 import type { EventTypes } from '../runtime/process.js'
 import type {
   Instance,
@@ -60,47 +60,52 @@ export function define<P = undefined, R extends InstanceDefinition = InstanceDef
     let stopOperation: Promise<void> | undefined
     let stopCleanupOperation: Promise<void> | undefined
     let restartOperation: Promise<void> | undefined
+    let restartAttemptId: number | undefined
 
     const emitter = mitt<EventTypes>()
+    let nextAttemptId = 0
+    let activeAttemptId: number | undefined
+    let activeAttemptEmitter: Emitter<EventTypes> | undefined
 
     let messages: string[] = []
-    let diagnosticOutput = ''
-    let startDiagnostics: InstanceStartDiagnostics | undefined
     let status: InstanceStatus = 'idle'
     let restarting = false
 
     const onMessage: Handler<string> = (message) => {
       messages.push(message)
       if (messages.length > messageBuffer) messages.shift()
-      diagnosticOutput += message
-      if (diagnosticOutput.length > DIAGNOSTIC_OUTPUT_LIMIT) {
-        diagnosticOutput = diagnosticOutput.slice(-DIAGNOSTIC_OUTPUT_LIMIT)
-      }
     }
     const onListening = () => {
       if (status === 'starting') status = 'started'
     }
     const onExit = () => {
-      if (status !== 'started') return
+      if (status !== 'started' || activeAttemptId === undefined) return
       // An unexpected process exit still requires full resource teardown (temp
       // home, port reservations, Docker container, lifecycle subscriptions).
       // Keep status in `stopping` until stop() settles so a retry cannot race
       // with cleanup or duplicate emitter listeners.
+      const exitAttemptId = activeAttemptId
+      const exitEmitter = activeAttemptEmitter ?? mitt<EventTypes>()
       status = 'stopping'
-      stopCleanupOperation = Promise.resolve()
-        .then(() => stop({ emitter, status: self.status }))
+      const cleanupOp = Promise.resolve()
+        .then(() => stop({ emitter: exitEmitter, status: self.status }))
         .then(
           () => {
-            status = 'stopped'
-            clearRuntimeState()
+            if (activeAttemptId === exitAttemptId) {
+              status = 'stopped'
+              clearRuntimeState()
+            }
           },
           () => {
-            status = 'stopping'
+            if (activeAttemptId === exitAttemptId) {
+              status = 'stopping'
+            }
           },
         )
         .finally(() => {
-          stopCleanupOperation = undefined
+          if (stopCleanupOperation === cleanupOp) stopCleanupOperation = undefined
         })
+      stopCleanupOperation = cleanupOp
     }
 
     const subscribe = () => {
@@ -116,9 +121,16 @@ export function define<P = undefined, R extends InstanceDefinition = InstanceDef
     }
 
     const clearRuntimeState = () => {
+      const clearedAttemptId = activeAttemptId
       self.messages.clear()
-      diagnosticOutput = ''
-      startDiagnostics = undefined
+      activeAttemptId = undefined
+      activeAttemptEmitter?.all.clear()
+      activeAttemptEmitter = undefined
+      if (clearedAttemptId !== undefined && restartAttemptId === clearedAttemptId) {
+        restarting = false
+        restartOperation = undefined
+        restartAttemptId = undefined
+      }
       unsubscribe()
     }
 
@@ -141,31 +153,60 @@ export function define<P = undefined, R extends InstanceDefinition = InstanceDef
           throw new Error(`Instance "${name}" is not in an idle or stopped state. Status: ${status}`)
 
         status = 'starting'
-        diagnosticOutput = ''
-        startDiagnostics = undefined
+        const attemptId = ++nextAttemptId
+        const attemptEmitter = mitt<EventTypes>()
+        let attemptDiagnosticOutput = ''
+        let attemptStartDiagnostics: InstanceStartDiagnostics | undefined
+        const onAttemptMessage: Handler<string> = (message) => {
+          attemptDiagnosticOutput += message
+          if (attemptDiagnosticOutput.length > DIAGNOSTIC_OUTPUT_LIMIT) {
+            attemptDiagnosticOutput = attemptDiagnosticOutput.slice(-DIAGNOSTIC_OUTPUT_LIMIT)
+          }
+        }
+        attemptEmitter.on('message', onAttemptMessage)
+        const forwardEvent = <K extends keyof EventTypes>(type: K): Handler<EventTypes[K]> => (event) => {
+          if (activeAttemptId === attemptId) emitter.emit(type, event)
+        }
+        attemptEmitter.on('message', forwardEvent('message'))
+        attemptEmitter.on('stdout', forwardEvent('stdout'))
+        attemptEmitter.on('stderr', forwardEvent('stderr'))
+        attemptEmitter.on('listening', forwardEvent('listening'))
+        attemptEmitter.on('exit', forwardEvent('exit'))
+        activeAttemptId = attemptId
+        activeAttemptEmitter = attemptEmitter
         subscribe()
 
         const controller = new AbortController()
-        startOperation = (async () => {
+        let currentStartOp: Promise<void> | undefined
+        currentStartOp = (async () => {
           let startTimer: ReturnType<typeof setTimeout> | undefined
           let timedOut = false
+          let startedCleanup = false
           const startTimeout = new Promise<never>((_, reject) => {
             startTimer = setTimeout(() => {
               timedOut = true
               const timeoutCause = new Error(`Instance "${name}" exceeded its ${timeout}ms start timeout.`)
-              const error = startError(name, timeoutCause, startDiagnostics, diagnosticOutput, true)
+              const error = startError(
+                name,
+                timeoutCause,
+                attemptStartDiagnostics,
+                attemptDiagnosticOutput,
+                true,
+              )
               controller.abort(error)
               reject(error)
             }, timeout)
           })
 
           const rawStart = Promise.resolve().then(() => start({
-            emitter,
+            emitter: attemptEmitter,
             signal: controller.signal,
             setStartDiagnostics(diagnostics) {
-              startDiagnostics = { ...diagnostics }
+              if (activeAttemptId !== attemptId || timedOut) return
+              attemptStartDiagnostics = { ...diagnostics }
             },
             setEndpoint(endpoint) {
+              if (activeAttemptId !== attemptId) return
               if (endpoint.host !== undefined) host = endpoint.host
               if (endpoint.port !== undefined) port = endpoint.port
             },
@@ -174,46 +215,66 @@ export function define<P = undefined, R extends InstanceDefinition = InstanceDef
 
           try {
             await Promise.race([rawStart, startTimeout])
-            status = 'started'
+            if (activeAttemptId === attemptId && status === 'starting') {
+              status = 'started'
+            }
           } catch (error) {
             if (!timedOut) {
-              status = 'idle'
-              const enriched = startDiagnostics
-                ? startError(name, error, startDiagnostics, diagnosticOutput, false)
+              const enriched = attemptStartDiagnostics
+                ? startError(name, error, attemptStartDiagnostics, attemptDiagnosticOutput, false)
                 : error
-              clearRuntimeState()
+              if (activeAttemptId === attemptId && (status === 'starting' || status === 'started')) {
+                status = 'idle'
+                clearRuntimeState()
+              }
               throw enriched
             }
 
-            status = 'stopping'
-            stopCleanupOperation = Promise.resolve()
-              .then(() => stop({ emitter, status: self.status }))
-              .then(
-                () => {
-                  status = 'idle'
-                  clearRuntimeState()
-                },
-                () => {
-                  status = 'stopping'
-                },
-              )
-              .finally(() => {
-                startOperation = undefined
-                stopCleanupOperation = undefined
-              })
+            rawStart.catch(() => {})
+            if (activeAttemptId === attemptId && (status === 'starting' || status === 'started')) {
+              startedCleanup = true
+              status = 'stopping'
+              const cleanupOp = Promise.resolve()
+                .then(() => stop({ emitter: attemptEmitter, status: self.status }))
+                .then(
+                  () => {
+                    if (activeAttemptId === attemptId) {
+                      status = 'idle'
+                      clearRuntimeState()
+                    }
+                  },
+                  () => {
+                    if (activeAttemptId === attemptId) {
+                      status = 'stopping'
+                    }
+                  },
+                )
+                .finally(() => {
+                  if (startOperation === currentStartOp) startOperation = undefined
+                  if (stopCleanupOperation === cleanupOp) stopCleanupOperation = undefined
+                })
+              stopCleanupOperation = cleanupOp
+            }
             throw error
           } finally {
             if (startTimer) clearTimeout(startTimer)
-            if (!timedOut) startOperation = undefined
+            attemptEmitter.off('message', onAttemptMessage)
+            if (!startedCleanup && startOperation === currentStartOp) {
+              startOperation = undefined
+            }
           }
         })()
 
-        return startOperation
+        startOperation = currentStartOp
+        return currentStartOp
       },
 
       async stop(): Promise<void> {
+        if (status === 'idle' || status === 'stopped') return
         if (status === 'stopping' && stopOperation) return stopOperation
         if (status === 'stopping' && stopCleanupOperation) {
+          const joinedAttemptId = activeAttemptId
+          const joinedCleanup = stopCleanupOperation
           let joinTimer: ReturnType<typeof setTimeout> | undefined
           const joinTimeout = new Promise<never>((_, reject) => {
             joinTimer = setTimeout(() => {
@@ -221,18 +282,22 @@ export function define<P = undefined, R extends InstanceDefinition = InstanceDef
             }, timeout)
           })
           try {
-            await Promise.race([stopCleanupOperation, joinTimeout])
+            await Promise.race([joinedCleanup, joinTimeout])
           } finally {
             if (joinTimer) clearTimeout(joinTimer)
           }
+          if (activeAttemptId !== joinedAttemptId) return
           const settledStatus = status as InstanceStatus
           if (settledStatus === 'idle' || settledStatus === 'stopped') return
           return self.stop()
         }
         if (status === 'starting') throw new Error(`Instance "${name}" is starting.`)
 
+        const stopAttemptId = activeAttemptId
         status = 'stopping'
-        stopOperation = (async () => {
+        const stopEmitter = activeAttemptEmitter ?? mitt<EventTypes>()
+        let currentStopOp: Promise<void> | undefined
+        currentStopOp = (async () => {
           let stopTimer: ReturnType<typeof setTimeout> | undefined
           let timedOut = false
           const stopTimeout = new Promise<never>((_, reject) => {
@@ -241,51 +306,74 @@ export function define<P = undefined, R extends InstanceDefinition = InstanceDef
               reject(new Error(`Instance "${name}" failed to stop in time.`))
             }, timeout)
           })
-          const rawStop = Promise.resolve().then(() => stop({ emitter, status: self.status }))
+          const rawStop = Promise.resolve().then(() => stop({ emitter: stopEmitter, status: self.status }))
 
           try {
             await Promise.race([rawStop, stopTimeout])
-            status = 'stopped'
-            clearRuntimeState()
+            if (activeAttemptId === stopAttemptId) {
+              status = 'stopped'
+              clearRuntimeState()
+            }
           } catch (error) {
             if (!timedOut) {
-              status = 'started'
-            } else {
-              stopCleanupOperation = rawStop
+              if (activeAttemptId === stopAttemptId) {
+                status = 'started'
+              }
+            } else if (activeAttemptId === stopAttemptId) {
+              const cleanupOp = rawStop
                 .then(() => {
-                  status = 'stopped'
-                  clearRuntimeState()
+                  if (activeAttemptId === stopAttemptId) {
+                    status = 'stopped'
+                    clearRuntimeState()
+                  }
                 })
                 .catch(() => {
-                  status = 'started'
+                  if (activeAttemptId === stopAttemptId) {
+                    status = 'started'
+                  }
                 })
                 .finally(() => {
-                  stopCleanupOperation = undefined
+                  if (stopCleanupOperation === cleanupOp) stopCleanupOperation = undefined
                 })
+              stopCleanupOperation = cleanupOp
             }
             throw error
           } finally {
             if (stopTimer) clearTimeout(stopTimer)
-            stopOperation = undefined
+            if (stopOperation === currentStopOp) stopOperation = undefined
           }
         })()
 
-        return stopOperation
+        stopOperation = currentStopOp
+        return currentStopOp
       },
 
       async restart(): Promise<void> {
         if (restarting && restartOperation) return restartOperation
 
         restarting = true
-        restartOperation = self.stop()
-          .then(() => self.start())
+        restartAttemptId = undefined
+        let currentRestartOp: Promise<void> | undefined
+        currentRestartOp = self.stop()
+          .then(() => {
+            if (restartOperation !== currentRestartOp) return
+            const startPromise = self.start()
+            if (restartOperation === currentRestartOp) {
+              restartAttemptId = activeAttemptId
+            }
+            return startPromise
+          })
           .then(() => {})
           .finally(() => {
-            restarting = false
-            restartOperation = undefined
+            if (restartOperation === currentRestartOp) {
+              restarting = false
+              restartOperation = undefined
+              restartAttemptId = undefined
+            }
           })
 
-        return restartOperation
+        restartOperation = currentRestartOp
+        return currentRestartOp
       },
 
       on: emitter.on.bind(emitter),

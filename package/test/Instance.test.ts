@@ -416,6 +416,401 @@ describe('Instance', () => {
       expect(startCalls).toBe(2);
       expect(inst.status).toBe('started');
     });
+
+    it('isolates stale start attempt callbacks, events, and late rejections after timeout', async () => {
+      vi.useFakeTimers();
+      let attempt = 0;
+      let stopCalls = 0;
+      let staleContext: Instance.InstanceStartContext | undefined;
+      let rejectAttempt1: ((reason: Error) => void) | undefined;
+
+      const instance = Instance.define(() => ({
+        name: 'stale-attempt',
+        host: 'localhost',
+        port: 3000,
+        async start(context) {
+          attempt++;
+          if (attempt === 1) {
+            staleContext = context;
+            await new Promise<void>((_resolve, reject) => {
+              rejectAttempt1 = reject;
+            });
+            return;
+          }
+          context.setEndpoint?.({ port: 4321 });
+          context.emitter.emit('message', 'fresh');
+          context.emitter.emit('listening', undefined);
+        },
+        async stop() {
+          stopCalls++;
+        },
+      }));
+
+      const inst = instance(undefined, { timeout: 20 });
+      const firstStart = inst.start();
+      const firstFailure = expect(firstStart).rejects.toThrow('failed to start in time');
+      await vi.advanceTimersByTimeAsync(20);
+      await firstFailure;
+
+      expect(inst.status).toBe('idle');
+      expect(stopCalls).toBe(1);
+
+      await inst.start();
+      expect(inst.status).toBe('started');
+      expect(inst.port).toBe(4321);
+      expect(inst.host).toBe('localhost');
+
+      const unhandledRejections: unknown[] = [];
+      const onUnhandledRejection = (reason: unknown) => {
+        unhandledRejections.push(reason);
+      };
+      const externalMessages: string[] = [];
+      let externalListening = 0;
+      let externalExits = 0;
+      const onMessage = (message: string) => { externalMessages.push(message); };
+      const onListening = () => { externalListening++; };
+      const onExit = () => { externalExits++; };
+
+      process.on('unhandledRejection', onUnhandledRejection);
+      inst.on('message', onMessage);
+      inst.on('listening', onListening);
+      inst.on('exit', onExit);
+
+      try {
+        staleContext!.setEndpoint?.({ host: 'stale', port: 9999 });
+        staleContext!.setStartDiagnostics({ phase: 'stale' });
+        staleContext!.emitter.emit('message', 'stale');
+        staleContext!.emitter.emit('listening', undefined);
+        staleContext!.emitter.emit('exit', 1);
+        rejectAttempt1!(new Error('late attempt 1 rejection'));
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(inst.status).toBe('started');
+        expect(inst.port).toBe(4321);
+        expect(inst.host).toBe('localhost');
+        expect(stopCalls).toBe(1);
+        expect(inst.messages.get()).not.toContain('stale');
+        expect(inst.messages.get()).toEqual(['fresh']);
+        expect(externalMessages).toEqual([]);
+        expect(externalListening).toBe(0);
+        expect(externalExits).toBe(0);
+        expect(unhandledRejections).toEqual([]);
+      } finally {
+        process.off('unhandledRejection', onUnhandledRejection);
+        inst.off('message', onMessage);
+        inst.off('listening', onListening);
+        inst.off('exit', onExit);
+      }
+    });
+
+    it('ignores stale setStartDiagnostics calls during a subsequent failing attempt', async () => {
+      vi.useFakeTimers();
+      let attempt = 0;
+      let staleContext: Instance.InstanceStartContext | undefined;
+
+      const instance = Instance.define(() => ({
+        name: 'stale-diagnostics',
+        host: 'localhost',
+        port: 3000,
+        async start(context) {
+          attempt++;
+          if (attempt === 1) {
+            staleContext = context;
+            await new Promise<void>(() => {});
+            return;
+          }
+          staleContext!.setStartDiagnostics({ phase: 'stale' });
+          throw new Error('attempt 2 failed');
+        },
+        async stop() {},
+      }));
+
+      const inst = instance(undefined, { timeout: 20 });
+      const firstStart = inst.start();
+      const firstFailure = expect(firstStart).rejects.toThrow('failed to start in time');
+      await vi.advanceTimersByTimeAsync(20);
+      await firstFailure;
+      expect(inst.status).toBe('idle');
+
+      let caught: Error | undefined;
+      try {
+        await inst.start();
+      } catch (error) {
+        caught = error as Error;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      expect(caught?.message).toContain('attempt 2 failed');
+      expect(caught?.message).not.toContain('stale');
+      expect(caught?.message).not.toContain('failed to start during');
+    });
+
+    it('treats stop() and asyncDispose() as idempotent on idle and stopped instances', async () => {
+      let startCalls = 0;
+      let stopCalls = 0;
+
+      const instance = Instance.define(() => ({
+        name: 'idempotent-stop',
+        host: 'localhost',
+        port: 3000,
+        async start({ emitter }) {
+          startCalls++;
+          emitter.emit('listening', undefined);
+        },
+        async stop() {
+          stopCalls++;
+        },
+      }));
+
+      const inst = instance();
+      expect(inst.status).toBe('idle');
+
+      await inst.stop();
+      expect(stopCalls).toBe(0);
+      expect(inst.status).toBe('idle');
+
+      await inst[Symbol.asyncDispose]();
+      expect(stopCalls).toBe(0);
+      expect(inst.status).toBe('idle');
+
+      await inst.restart();
+      expect(startCalls).toBe(1);
+      expect(stopCalls).toBe(0);
+      expect(inst.status).toBe('started');
+
+      await inst.stop();
+      expect(stopCalls).toBe(1);
+      expect(inst.status).toBe('stopped');
+
+      await inst.stop();
+      expect(stopCalls).toBe(1);
+      expect(inst.status).toBe('stopped');
+
+      await inst[Symbol.asyncDispose]();
+      expect(stopCalls).toBe(1);
+      expect(inst.status).toBe('stopped');
+
+      await inst.restart();
+      expect(startCalls).toBe(2);
+      expect(stopCalls).toBe(1);
+      expect(inst.status).toBe('started');
+    });
+
+    it('guards late rawStart settlement and timeout from an exited attempt against clobbering a newer attempt', async () => {
+      vi.useFakeTimers();
+      let attempt = 0;
+      let stopCalls = 0;
+      let rejectAttempt1: ((reason: Error) => void) | undefined;
+
+      const instance = Instance.define(() => ({
+        name: 'exited-before-start-settled',
+        host: 'localhost',
+        port: 3000,
+        async start(context) {
+          attempt++;
+          if (attempt === 1) {
+            context.emitter.emit('listening', undefined);
+            context.emitter.emit('exit', 1);
+            await new Promise<void>((_resolve, reject) => {
+              rejectAttempt1 = reject;
+            });
+            return;
+          }
+          context.emitter.emit('message', 'attempt-2');
+          context.emitter.emit('listening', undefined);
+        },
+        async stop() {
+          stopCalls++;
+        },
+      }));
+
+      const inst = instance(undefined, { timeout: 50 });
+      const firstStart = inst.start();
+      const firstRejection = expect(firstStart).rejects.toThrow('late attempt 1 failure');
+
+      // Allow onExit cleanup from attempt #1 to settle to `stopped`.
+      await vi.advanceTimersByTimeAsync(0);
+      expect(inst.status).toBe('stopped');
+      expect(stopCalls).toBe(1);
+
+      // Start attempt #2 cleanly.
+      await inst.start();
+      expect(inst.status).toBe('started');
+      expect(inst.messages.get()).toEqual(['attempt-2']);
+
+      // Now attempt #1's rawStart rejects late: attempt #2 must remain intact.
+      rejectAttempt1!(new Error('late attempt 1 failure'));
+      await firstRejection;
+      expect(inst.status).toBe('started');
+      expect(inst.messages.get()).toEqual(['attempt-2']);
+      expect(stopCalls).toBe(1);
+
+      // Now test the timeout path of the same race (attempt #1 never resolves before timeout).
+      let attemptB = 0;
+      let stopCallsB = 0;
+      const instanceB = Instance.define(() => ({
+        name: 'exited-then-timed-out',
+        host: 'localhost',
+        port: 3000,
+        async start(context) {
+          attemptB++;
+          if (attemptB === 1) {
+            context.emitter.emit('listening', undefined);
+            context.emitter.emit('exit', 1);
+            await new Promise<void>(() => {});
+            return;
+          }
+          context.emitter.emit('message', 'attempt-2-live');
+          context.emitter.emit('listening', undefined);
+        },
+        async stop() {
+          stopCallsB++;
+        },
+      }));
+
+      const instB = instanceB(undefined, { timeout: 50 });
+      const firstStartB = instB.start();
+      const firstTimeoutB = expect(firstStartB).rejects.toThrow('failed to start in time');
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(instB.status).toBe('stopped');
+      expect(stopCallsB).toBe(1);
+
+      await instB.start();
+      expect(instB.status).toBe('started');
+      expect(instB.messages.get()).toEqual(['attempt-2-live']);
+
+      await vi.advanceTimersByTimeAsync(50);
+      await firstTimeoutB;
+
+      expect(instB.status).toBe('started');
+      expect(instB.messages.get()).toEqual(['attempt-2-live']);
+      expect(stopCallsB).toBe(1);
+    });
+
+    it('does not stop a newly started attempt when an earlier stop() joiner resumes after cleanup', async () => {
+      let attempt = 0;
+      let stopCalls = 0;
+      let finishCleanup: (() => void) | undefined;
+
+      const instance = Instance.define(() => ({
+        name: 'stop-joiner-race',
+        host: 'localhost',
+        port: 3000,
+        async start(context) {
+          attempt++;
+          context.emitter.emit('listening', undefined);
+          if (attempt === 1) {
+            context.emitter.emit('exit', 1);
+          }
+        },
+        async stop() {
+          stopCalls++;
+          if (stopCalls === 1) {
+            await new Promise<void>((resolve) => {
+              finishCleanup = resolve;
+            });
+          }
+        },
+      }));
+
+      const inst = instance();
+      await inst.start();
+      expect(inst.status).toBe('stopping');
+      expect(stopCalls).toBe(1);
+
+      // Caller joins the in-flight cleanup via stop().
+      const joinedStop = inst.stop();
+
+      // Finish cleanup, then immediately start attempt #2 on the exact microtask
+      // `status` transitions to 'stopped', before `joinedStop` resumes past Promise.race.
+      finishCleanup!();
+      for (let i = 0; i < 20 && inst.status === 'stopping'; i++) {
+        await Promise.resolve();
+      }
+      expect(inst.status).toBe('stopped');
+      const start2Promise = inst.start();
+
+      await Promise.all([joinedStop, start2Promise]);
+      expect(inst.status).toBe('started');
+      expect(stopCalls).toBe(1);
+    });
+
+    it('clears stale restartOperation on teardown so subsequent start/restart are unaffected', async () => {
+      vi.useFakeTimers();
+      let attempt = 0;
+      let stopCalls = 0;
+      let rejectRestartStart: ((reason: Error) => void) | undefined;
+
+      const instance = Instance.define(() => ({
+        name: 'stale-restart',
+        host: 'localhost',
+        port: 3000,
+        async start(context) {
+          attempt++;
+          if (attempt === 1) {
+            context.emitter.emit('listening', undefined);
+            context.emitter.emit('exit', 1);
+            await new Promise<void>((_resolve, reject) => {
+              rejectRestartStart = reject;
+            });
+            return;
+          }
+          context.emitter.emit('listening', undefined);
+        },
+        async stop() {
+          stopCalls++;
+        },
+      }));
+
+      const inst = instance(undefined, { timeout: 50 });
+      const firstRestart = inst.restart();
+      const firstRestartRejection = expect(firstRestart).rejects.toThrow('stale restart failure');
+
+      // Wait for onExit teardown from the restart attempt to settle.
+      await vi.advanceTimersByTimeAsync(0);
+      expect(inst.status).toBe('stopped');
+      expect(stopCalls).toBe(1);
+
+      // Subsequent start() must report 'started', not 'restarting'.
+      await inst.start();
+      expect(inst.status).toBe('started');
+
+      // Subsequent restart() must run independently rather than inheriting the stale rejection.
+      const secondRestart = inst.restart();
+      rejectRestartStart!(new Error('stale restart failure'));
+      await firstRestartRejection;
+      await secondRestart;
+      expect(inst.status).toBe('started');
+      expect(stopCalls).toBe(2);
+    });
+
+    it('preserves per-event ordering so listening runs before definition listeners that emit exit', async () => {
+      let stopCalls = 0;
+
+      const instance = Instance.define(() => ({
+        name: 'listener-order',
+        host: 'localhost',
+        port: 3000,
+        async start({ emitter }) {
+          emitter.on('listening', () => {
+            emitter.emit('exit', 1);
+          });
+          await Promise.resolve();
+          emitter.emit('listening', undefined);
+          await Promise.resolve();
+        },
+        async stop() {
+          stopCalls++;
+        },
+      }));
+
+      const inst = instance();
+      await inst.start();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(stopCalls).toBe(1);
+      expect(inst.status).toBe('stopped');
+    });
   });
 
   describe('events', () => {
