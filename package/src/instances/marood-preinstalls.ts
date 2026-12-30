@@ -7,7 +7,7 @@
  * assumes canonical deployments (e.g. viem's `marooTestnet.contracts`,
  * `blockCreated: 0`) work against a local instance.
  *
- * GENERATED from maroo v0.13.0 (546068a6978b2fa70df9772b00949bf504b0ca39).
+ * GENERATED from maroo v0.14.0 (946b8ffd50360fa441ad73ef3332c87ab0baa28c).
  * Regenerate by re-serializing tests/e2e/testdata/evm-preinstalls.json.
  */
 

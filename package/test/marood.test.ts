@@ -52,7 +52,7 @@ describe.skipIf(!hasSource || !process.env.MAROO_PRIVACY_GENESIS)(
   () => {
     const { chainId, evmChainId, bondDenom, feeDenom } = Instance.marood.networks.testnet
     // Override viem's marooTestnet chain id until upstream viem reflects the reset (450815 -> 4100101).
-    const marooTestnetV13 = { ...marooTestnet, id: evmChainId } as const
+    const marooTestnetV14 = { ...marooTestnet, id: evmChainId } as const
 
     let instance: ReturnType<typeof Instance.marood>
     let publicClient: ReturnType<typeof createPublicClient>
@@ -77,8 +77,8 @@ describe.skipIf(!hasSource || !process.env.MAROO_PRIVACY_GENESIS)(
       await instance.start()
 
       const transport = http(instance.evmUrl)
-      publicClient = createPublicClient({ chain: marooTestnetV13, transport })
-      walletClient = createWalletClient({ chain: marooTestnetV13, transport, account: alice })
+      publicClient = createPublicClient({ chain: marooTestnetV14, transport })
+      walletClient = createWalletClient({ chain: marooTestnetV14, transport, account: alice })
     }, 120_000)
 
     afterAll(async () => {
@@ -113,7 +113,7 @@ describe.skipIf(!hasSource || !process.env.MAROO_PRIVACY_GENESIS)(
     it('transfers native tOKRW via a signed EVM transaction', async () => {
       const hash = await walletClient.sendTransaction({
         account: alice,
-        chain: marooTestnetV13,
+        chain: marooTestnetV14,
         to: bob.address,
         value: parseEther('1'),
       })

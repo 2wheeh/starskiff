@@ -34,7 +34,7 @@ const MAROO_EAS_INDEXER_CONTRACT = 'maroo1qsgqqqqqqqqqqqqqqqqqqqqqqqqqqvqr8y5j79
 
 /** Unit tests for `patchMaroodGenesis` — see marood.ts for the rationale. */
 
-/** Bare-`marood init`-shaped genesis (v0.13): every touched module present but unseeded. */
+/** Bare-`marood init`-shaped genesis (v0.14): every touched module present but unseeded. */
 function fixtureGenesis(): Cosmos.Genesis {
   return {
     app_state: {
@@ -237,7 +237,7 @@ describe('fresh Privacy V4 input', () => {
 })
 
 describe('maroo runtime defaults', () => {
-  it('enables registered static precompiles with the v0.13 0x0410 prefix and without P256 or retired IBC/Bank contracts', () => {
+  it('enables registered static precompiles with the v0.14 0x0410 prefix and without P256 or retired IBC/Bank contracts', () => {
     expect(MAROO_DEFAULT_PRECOMPILES).toHaveLength(10)
     for (const suffix of ['0100', '0802', '0804', '0807']) {
       expect(MAROO_DEFAULT_PRECOMPILES.some((address) => address.endsWith(suffix))).toBe(false)
@@ -254,7 +254,7 @@ describe('maroo runtime defaults', () => {
     expect(MAROO_DEFAULT_PRECOMPILES.some((address) => address.startsWith('0x1000'))).toBe(false)
   })
 
-  it('seeds EAS preinstalls at the v0.13 0x0410 addresses with no legacy 0x1000 entries', () => {
+  it('seeds EAS preinstalls at the v0.14 0x0410 addresses with no legacy 0x1000 entries', () => {
     const result = patchMaroodGenesis(fixtureGenesis(), {
       preset: MAROO_NETWORKS.testnet,
       privacyGenesis,
