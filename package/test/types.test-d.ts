@@ -8,7 +8,7 @@ import {
   type OptionalInstanceSource,
 } from '../src/index.js'
 import type * as RootExports from '../src/index.js'
-import { expectTypeOf } from 'vitest'
+import { expectTypeOf } from 'vite-plus/test'
 import { marooFixtures } from './fixtures/maroo/index.js'
 
 // Cosmos.Instance fields should be inferred
@@ -56,7 +56,7 @@ expectTypeOf(Instance.evmd().evmChainId).toBeNumber()
 const xrplevmChain = Instance.xrplevm({ chainId: 'custom-xrplevm', evmChainId: 1440001 })
 expectTypeOf(xrplevmChain.evmChainId).toBeNumber()
 // @ts-expect-error xrplevm instance must not widen to Record<string, unknown>.
-xrplevmChain.evmChianId
+const _badXrplevmProp = xrplevmChain.evmChianId
 
 // @ts-expect-error PortSet was removed from package root exports.
 type _RemovedPortSet = RootExports.PortSet
@@ -78,11 +78,17 @@ type _RemovedInstanceEvmPreinstall = Instance.EvmPreinstall
 type _RemovedEvmPreinstall = Evm.EvmPreinstall
 
 // marood disallows direct evmChainId overrides (owned by network preset)
-expectTypeOf<'evmChainId' extends keyof Instance.MaroodParameters ? true : false>().toEqualTypeOf<false>()
+expectTypeOf<
+  'evmChainId' extends keyof Instance.MaroodParameters ? true : false
+>().toEqualTypeOf<false>()
 // cronosd (Evm.ethermint) does not expose cosmos/evm activeStaticPrecompiles
-expectTypeOf<'activeStaticPrecompiles' extends keyof Instance.CronosdParameters ? true : false>().toEqualTypeOf<false>()
+expectTypeOf<
+  'activeStaticPrecompiles' extends keyof Instance.CronosdParameters ? true : false
+>().toEqualTypeOf<false>()
 // thornode narrows unsupported staking/identity parameters while preserving source exclusivity
-expectTypeOf<'extraValidators' extends keyof Instance.ThornodeParameters ? true : false>().toEqualTypeOf<false>()
+expectTypeOf<
+  'extraValidators' extends keyof Instance.ThornodeParameters ? true : false
+>().toEqualTypeOf<false>()
 // @ts-expect-error thornode still rejects conflicting runtime sources after distributive Omit.
 Instance.thornode({ image: 'a', binary: 'b' })
 // Extensions requiring omitted parameters are rejected while optional ones remain allowed.
@@ -130,22 +136,29 @@ Instance.mantra({ image: 'registry/mantra:v1' })
 Instance.evmd({ binary: 'evmd' })
 
 // @ts-expect-error A source is required when there is no built-in default.
-const missingRequiredSource: InstanceSource = {}
+const _missingRequiredSource: InstanceSource = {}
 // @ts-expect-error An image and binary cannot select two runtimes at once.
-const conflictingSource: InstanceSource = { image: 'registry/chain:v1', binary: 'chaind' }
+const _conflictingSource: InstanceSource = { image: 'registry/chain:v1', binary: 'chaind' }
 // @ts-expect-error Default-image wrappers still reject conflicting overrides.
 Instance.simd({ image: 'registry/simd:v1', binary: 'simd' })
 // @ts-expect-error Every shipped default-image wrapper uses the same exclusive source contract.
 Instance.evmd({ image: 'registry/evmd:v1', binary: 'evmd' })
 
 Instance.marood({ image: 'registry/marood:v0.13.0', privacyGenesis: marooFixtures.testnetGenesis })
-Instance.marood({ binary: 'marood', privacyGenesis: marooFixtures.mainnetGenesis, network: 'mainnet' }, { timeout: 30_000 })
+Instance.marood(
+  { binary: 'marood', privacyGenesis: marooFixtures.mainnetGenesis, network: 'mainnet' },
+  { timeout: 30_000 },
+)
 // @ts-expect-error marood has no default source.
 Instance.marood()
 // @ts-expect-error Other marood parameters do not replace its required source.
 Instance.marood({ network: 'testnet' })
 // @ts-expect-error marood also rejects conflicting sources.
-Instance.marood({ image: 'registry/marood:v1', binary: 'marood', privacyGenesis: marooFixtures.testnetGenesis })
+Instance.marood({
+  image: 'registry/marood:v1',
+  binary: 'marood',
+  privacyGenesis: marooFixtures.testnetGenesis,
+})
 // @ts-expect-error A fresh V4 genesis input is required.
 Instance.marood({ image: 'registry/marood:v0.13.0' })
 
@@ -241,19 +254,28 @@ noPortsEvm({ ports: { evm: 8545 } })
 Cosmos.extension(() => ({ async start() {} }))
 
 // Unparameterized void extensions must not widen the instance type
-const voidExt = Instance.simd.extend(Cosmos.extension(({ plan }) => { plan.configure({ defaults: {} }) }))
+const voidExt = Instance.simd.extend(
+  Cosmos.extension(({ plan }) => {
+    plan.configure({ defaults: {} })
+  }),
+)
 // @ts-expect-error Void extension must not introduce an index signature.
-voidExt().nonExistentProp
+const _badVoidExtProp = voidExt().nonExistentProp
 
 // Concrete return objects still infer precisely
 const typedExt = Instance.simd.extend(Cosmos.extension(() => ({ customProp: 42 })))
 expectTypeOf(typedExt().customProp).toBeNumber()
-expectTypeOf(typedExt.extend(Cosmos.extension(() => ({ anotherProp: 'ok' })))().anotherProp).toBeString()
+expectTypeOf(
+  typedExt.extend(Cosmos.extension(() => ({ anotherProp: 'ok' })))().anotherProp,
+).toBeString()
 // @ts-expect-error Extensions cannot register duplicate instance properties.
 typedExt.extend(Cosmos.extension(() => ({ customProp: 99 })))
 typedExt.extend(
   // @ts-expect-error ChainConfig overload must not accept extensions carrying setup().
-  Object.assign(Cosmos.extension(() => ({ customProp: 99 })), { validate() {} }),
+  Object.assign(
+    Cosmos.extension(() => ({ customProp: 99 })),
+    { validate() {} },
+  ),
 )
 // @ts-expect-error evmd already exposes evmPort/evmUrl/evmChainId from Evm.cosmos.
 Instance.evmd.extend(Evm.endpoint())
@@ -356,7 +378,9 @@ expectTypeOf(managedFieldsWin.status).toEqualTypeOf<Instance.Status>()
 expectTypeOf(plain).toMatchTypeOf<Instance.Base>()
 expectTypeOf<Instance.Base['status']>().toEqualTypeOf<Instance.Status>()
 expectTypeOf<Instance.Options>().toEqualTypeOf<{ messageBuffer?: number; timeout?: number }>()
-expectTypeOf<keyof Instance.Events>().toEqualTypeOf<'exit' | 'listening' | 'message' | 'stderr' | 'stdout'>()
+expectTypeOf<keyof Instance.Events>().toEqualTypeOf<
+  'exit' | 'listening' | 'message' | 'stderr' | 'stdout'
+>()
 
 const optionShapedFactory = Instance.define((parameters?: { timeout?: number }) => ({
   name: 'option-shaped-parameters',

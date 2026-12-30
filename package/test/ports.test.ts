@@ -1,5 +1,5 @@
 import net from 'node:net'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vite-plus/test'
 import { allocatePorts, assertValidPort } from '../src/ports.js'
 
 const BASE_PORT_SPECS = {
@@ -59,12 +59,16 @@ describe('allocatePorts', () => {
         return server
       })
       const server = {
-        on() { return server },
+        on() {
+          return server
+        },
         listen(_port: number, callback?: () => void) {
           queueMicrotask(() => callback?.())
           return server
         },
-        address() { return { address: '127.0.0.1', family: 'IPv4', port } },
+        address() {
+          return { address: '127.0.0.1', family: 'IPv4', port }
+        },
         close,
       } as unknown as net.Server
       return { close, server }
@@ -84,7 +88,8 @@ describe('allocatePorts', () => {
       },
     } as unknown as net.Server
 
-    const createServer = vi.spyOn(net, 'createServer')
+    const createServer = vi
+      .spyOn(net, 'createServer')
       .mockReturnValueOnce(first.server)
       .mockReturnValueOnce(second.server)
       .mockReturnValueOnce(failingServer)

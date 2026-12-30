@@ -1,4 +1,4 @@
-import { describe, it, expect, inject } from 'vitest'
+import { describe, it, expect, inject } from 'vite-plus/test'
 
 const rpcUrl = inject('evmdRpcUrl')
 const evmRpcUrl = inject('evmdEvmRpcUrl')
@@ -39,7 +39,10 @@ describe('evmd instance', () => {
     // return "0x". This is what distinguishes evmd's canonical precompile set.
     const addr = '0x0000000000000000000000000000000000000001'
     const data = await ethRpc('eth_call', [
-      { to: '0x0000000000000000000000000000000000000804', data: '0x27e235e3' + addr.slice(2).padStart(64, '0') },
+      {
+        to: '0x0000000000000000000000000000000000000804',
+        data: '0x27e235e3' + addr.slice(2).padStart(64, '0'),
+      },
       'latest',
     ])
     expect(data.result).not.toBe('0x')

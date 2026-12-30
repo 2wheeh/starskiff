@@ -1,10 +1,5 @@
 export { define, type ChainFactory } from './define.js'
-export {
-  extension,
-  type ChainPlan,
-  type Extension,
-  type ExtensionContext,
-} from './extension.js'
+export { extension, type ChainPlan, type Extension, type ExtensionContext } from './extension.js'
 export type {
   Account,
   AccountDerivation,

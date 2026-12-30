@@ -1,14 +1,10 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { parse } from 'smol-toml'
 import { Cosmos, Evm, Instance } from '../src/index.js'
-import {
-  applyGenesisPatch,
-  defaultValidatorAmounts,
-  patchDenom,
-} from '../src/cosmos/genesis.js'
+import { applyGenesisPatch, defaultValidatorAmounts, patchDenom } from '../src/cosmos/genesis.js'
 import { marooFixtures } from './fixtures/maroo/index.js'
 
 describe('cosmos genesis & decimals helpers', () => {
@@ -142,19 +138,28 @@ describe('Cosmos.define + Evm.cosmos bootstrap integration (fake binary)', () =>
     for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true })
   })
 
-  function createFakeChainBinary(stateOutPath: string, initialGenesis?: Record<string, unknown>): string {
+  function createFakeChainBinary(
+    stateOutPath: string,
+    initialGenesis?: Record<string, unknown>,
+  ): string {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'starskiff-fake-bin-'))
     tempDirs.push(dir)
     const scriptPath = path.join(dir, 'fakechaind')
-    const genesisJson = JSON.stringify(initialGenesis ?? {
-      initial_height: 1,
-      app_state: {
-        staking: { params: { bond_denom: 'stake' } },
-        gov: { params: { voting_period: '172800s', min_deposit: [{ denom: 'stake', amount: '10' }] } },
-        bank: { denom_metadata: [] },
-        evm: { params: { evm_denom: 'aatom', active_static_precompiles: [] } },
+    const genesisJson = JSON.stringify(
+      initialGenesis ?? {
+        initial_height: 1,
+        app_state: {
+          staking: { params: { bond_denom: 'stake' } },
+          gov: {
+            params: { voting_period: '172800s', min_deposit: [{ denom: 'stake', amount: '10' }] },
+          },
+          bank: { denom_metadata: [] },
+          evm: { params: { evm_denom: 'aatom', active_static_precompiles: [] } },
+        },
       },
-    }, null, 2)
+      null,
+      2,
+    )
     const script = `#!/usr/bin/env node
 const fs = require('node:fs');
 const http = require('node:http');
@@ -420,10 +425,7 @@ process.exit(0);
     }
   })
 
-  it.each([
-    ['--evm.evm-chain-id=2'],
-    ['--evm.evm-chain-id', '2'],
-  ])(
+  it.each([['--evm.evm-chain-id=2'], ['--evm.evm-chain-id', '2']])(
     'rejects callback startArgs supplying --evm.evm-chain-id on defaultChainId chains: %j',
     async (...args) => {
       const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'starskiff-cb-flag-'))
@@ -583,7 +585,9 @@ process.exit(0);
     const stateOutPathB = path.join(outDir, 'captured-b.json')
     const fakeBinaryA = createFakeChainBinary(stateOutPathA)
     const fakeBinaryB = createFakeChainBinary(stateOutPathB)
-    const sample = [{ name: 'Sample', address: '0x000000000000000000000000000000000000dEaD', code: '0x6000' }]
+    const sample = [
+      { name: 'Sample', address: '0x000000000000000000000000000000000000dEaD', code: '0x6000' },
+    ]
 
     const chain = Cosmos.define({
       name: 'preinstall-clone-chain',
@@ -594,7 +598,9 @@ process.exit(0);
       .extend({
         genesis: {
           beforeGentx(genesis, resolved) {
-            const first = (genesis.app_state.evm?.preinstalls as Array<{ code: string }> | undefined)?.[0]
+            const first = (
+              genesis.app_state.evm?.preinstalls as Array<{ code: string }> | undefined
+            )?.[0]
             if (first && first.code === '0x6000' && resolved.chainId === 'mutated-1') {
               first.code = '0xdead'
             }
@@ -609,7 +615,10 @@ process.exit(0);
       const capturedA = JSON.parse(fs.readFileSync(stateOutPathA, 'utf8')) as {
         genesis: Cosmos.Genesis
       }
-      expect((capturedA.genesis.app_state.evm?.preinstalls as Array<{ code: string }>)[0]?.code).toBe('0xdead')
+      expect(
+        (capturedA.genesis.app_state.evm?.preinstalls as Array<{ code: string }> | undefined)?.[0]
+          ?.code,
+      ).toBe('0xdead')
       expect(sample[0]?.code).toBe('0x6000')
     } finally {
       await first.stop()
@@ -843,15 +852,51 @@ describe('extension composition invariants', () => {
 
   it('rejects user TOML patches that collide with managed port listener keys', () => {
     const cases: Array<[string, () => unknown, string]> = [
-      ['rpc.laddr', () => Instance.wasmd({ patch: { configToml: { 'rpc.laddr': 'tcp://0.0.0.0:36657' } } }), 'wasmd: patch.configToml cannot override managed listener key "rpc.laddr"; configure "ports.rpc" instead.'],
-      ['p2p.laddr', () => Instance.wasmd({ patch: { configToml: { 'p2p.laddr': 'tcp://0.0.0.0:36656' } } }), 'wasmd: patch.configToml cannot override managed listener key "p2p.laddr"; configure "ports.p2p" instead.'],
-      ['rpc.pprof_laddr', () => Instance.wasmd({ patch: { configToml: { 'rpc.pprof_laddr': 'localhost:6061' } } }), 'wasmd: patch.configToml cannot override managed listener key "rpc.pprof_laddr"; configure "ports.pprof" instead.'],
-      ['rpc.pprof-laddr', () => Instance.wasmd({ patch: { configToml: { 'rpc.pprof-laddr': 'localhost:6061' } } }), 'wasmd: patch.configToml cannot override managed listener key "rpc.pprof-laddr"; configure "ports.pprof" instead.'],
-      ['api.address', () => Instance.wasmd({ patch: { appToml: { 'api.address': 'tcp://0.0.0.0:11317' } } }), 'wasmd: patch.appToml cannot override managed listener key "api.address"; configure "ports.api" instead.'],
-      ['grpc.address', () => Instance.wasmd({ patch: { appToml: { 'grpc.address': '0.0.0.0:19090' } } }), 'wasmd: patch.appToml cannot override managed listener key "grpc.address"; configure "ports.grpc" instead.'],
-      ['grpc-web.address', () => Instance.wasmd({ patch: { appToml: { 'grpc-web.address': '0.0.0.0:19091' } } }), 'wasmd: patch.appToml cannot override managed listener key "grpc-web.address"; configure "ports.grpcWeb" instead.'],
-      ['evmd json-rpc.address', () => Instance.evmd({ patch: { appToml: { 'json-rpc.address': '0.0.0.0:9545' } } }), 'evmd: patch.appToml cannot override managed listener key "json-rpc.address"; configure "ports.evm" instead.'],
-      ['seid evm.http_port', () => Instance.seid({ patch: { appToml: { 'evm.http_port': 9545 } } }), 'seid: patch.appToml cannot override managed listener key "evm.http_port"; configure "ports.evm" instead.'],
+      [
+        'rpc.laddr',
+        () => Instance.wasmd({ patch: { configToml: { 'rpc.laddr': 'tcp://0.0.0.0:36657' } } }),
+        'wasmd: patch.configToml cannot override managed listener key "rpc.laddr"; configure "ports.rpc" instead.',
+      ],
+      [
+        'p2p.laddr',
+        () => Instance.wasmd({ patch: { configToml: { 'p2p.laddr': 'tcp://0.0.0.0:36656' } } }),
+        'wasmd: patch.configToml cannot override managed listener key "p2p.laddr"; configure "ports.p2p" instead.',
+      ],
+      [
+        'rpc.pprof_laddr',
+        () => Instance.wasmd({ patch: { configToml: { 'rpc.pprof_laddr': 'localhost:6061' } } }),
+        'wasmd: patch.configToml cannot override managed listener key "rpc.pprof_laddr"; configure "ports.pprof" instead.',
+      ],
+      [
+        'rpc.pprof-laddr',
+        () => Instance.wasmd({ patch: { configToml: { 'rpc.pprof-laddr': 'localhost:6061' } } }),
+        'wasmd: patch.configToml cannot override managed listener key "rpc.pprof-laddr"; configure "ports.pprof" instead.',
+      ],
+      [
+        'api.address',
+        () => Instance.wasmd({ patch: { appToml: { 'api.address': 'tcp://0.0.0.0:11317' } } }),
+        'wasmd: patch.appToml cannot override managed listener key "api.address"; configure "ports.api" instead.',
+      ],
+      [
+        'grpc.address',
+        () => Instance.wasmd({ patch: { appToml: { 'grpc.address': '0.0.0.0:19090' } } }),
+        'wasmd: patch.appToml cannot override managed listener key "grpc.address"; configure "ports.grpc" instead.',
+      ],
+      [
+        'grpc-web.address',
+        () => Instance.wasmd({ patch: { appToml: { 'grpc-web.address': '0.0.0.0:19091' } } }),
+        'wasmd: patch.appToml cannot override managed listener key "grpc-web.address"; configure "ports.grpcWeb" instead.',
+      ],
+      [
+        'evmd json-rpc.address',
+        () => Instance.evmd({ patch: { appToml: { 'json-rpc.address': '0.0.0.0:9545' } } }),
+        'evmd: patch.appToml cannot override managed listener key "json-rpc.address"; configure "ports.evm" instead.',
+      ],
+      [
+        'seid evm.http_port',
+        () => Instance.seid({ patch: { appToml: { 'evm.http_port': 9545 } } }),
+        'seid: patch.appToml cannot override managed listener key "evm.http_port"; configure "ports.evm" instead.',
+      ],
     ]
     for (const [, create, message] of cases) {
       expect(create).toThrow(message)
@@ -875,9 +920,7 @@ describe('extension composition invariants', () => {
     expect(() =>
       Instance.evmd({ patch: { appToml: { 'json-rpc.api': ['eth', 'net'] } } }),
     ).not.toThrow()
-    expect(() =>
-      Instance.seid({ patch: { appToml: { 'evm.ws_enabled': true } } }),
-    ).not.toThrow()
+    expect(() => Instance.seid({ patch: { appToml: { 'evm.ws_enabled': true } } })).not.toThrow()
 
     const withMetrics = Instance.wasmd.extend(
       Cosmos.extension(({ plan }) => {
@@ -889,30 +932,51 @@ describe('extension composition invariants', () => {
     )
     expect(() =>
       withMetrics({ patch: { appToml: { 'metrics.address': '0.0.0.0:9100' } } }),
-    ).toThrow('wasmd: patch.appToml cannot override managed listener key "metrics.address"; configure "ports.metrics" instead.')
+    ).toThrow(
+      'wasmd: patch.appToml cannot override managed listener key "metrics.address"; configure "ports.metrics" instead.',
+    )
     expect(() =>
       withMetrics({ patch: { configToml: { 'metrics.laddr': '0.0.0.0:9101' } } }),
-    ).toThrow('wasmd: patch.configToml cannot override managed listener key "metrics.laddr"; configure "ports.metrics" instead.')
+    ).toThrow(
+      'wasmd: patch.configToml cannot override managed listener key "metrics.laddr"; configure "ports.metrics" instead.',
+    )
 
-    expect(() =>
-      Instance.wasmd({ patch: { configToml: { rpc: 'bad' } } }),
-    ).toThrow(/contains managed listener key "rpc\.laddr"; configure "ports\.rpc" instead/)
-    expect(() =>
-      Instance.evmd({ patch: { appToml: { 'json-rpc': 'bad' } } }),
-    ).toThrow(/contains managed listener key "json-rpc\.address"; configure "ports\.evm" instead/)
+    expect(() => Instance.wasmd({ patch: { configToml: { rpc: 'bad' } } })).toThrow(
+      /contains managed listener key "rpc\.laddr"; configure "ports\.rpc" instead/,
+    )
+    expect(() => Instance.evmd({ patch: { appToml: { 'json-rpc': 'bad' } } })).toThrow(
+      /contains managed listener key "json-rpc\.address"; configure "ports\.evm" instead/,
+    )
 
     const defaultMapperEmptyKeys = Instance.simd.extend(Evm.endpoint({ appTomlKeys: [] }))
     expect(() =>
-      defaultMapperEmptyKeys({ ports: { evm: 8545 }, patch: { appToml: { 'json-rpc.address': '0.0.0.0:9545' } } }),
-    ).toThrow(/cannot override managed listener key "json-rpc\.address"; configure "ports\.evm" instead/)
+      defaultMapperEmptyKeys({
+        ports: { evm: 8545 },
+        patch: { appToml: { 'json-rpc.address': '0.0.0.0:9545' } },
+      }),
+    ).toThrow(
+      /cannot override managed listener key "json-rpc\.address"; configure "ports\.evm" instead/,
+    )
 
-    const defaultMapperExtraKeys = Instance.simd.extend(Evm.endpoint({ appTomlKeys: ['json-rpc.ws-address'] }))
+    const defaultMapperExtraKeys = Instance.simd.extend(
+      Evm.endpoint({ appTomlKeys: ['json-rpc.ws-address'] }),
+    )
     expect(() =>
-      defaultMapperExtraKeys({ ports: { evm: 8545 }, patch: { appToml: { 'json-rpc.address': '0.0.0.0:9545' } } }),
-    ).toThrow(/cannot override managed listener key "json-rpc\.address"; configure "ports\.evm" instead/)
+      defaultMapperExtraKeys({
+        ports: { evm: 8545 },
+        patch: { appToml: { 'json-rpc.address': '0.0.0.0:9545' } },
+      }),
+    ).toThrow(
+      /cannot override managed listener key "json-rpc\.address"; configure "ports\.evm" instead/,
+    )
     expect(() =>
-      defaultMapperExtraKeys({ ports: { evm: 8545 }, patch: { appToml: { 'json-rpc.ws-address': '127.0.0.1:8546' } } }),
-    ).toThrow(/cannot override managed listener key "json-rpc\.ws-address"; configure "ports\.evm" instead/)
+      defaultMapperExtraKeys({
+        ports: { evm: 8545 },
+        patch: { appToml: { 'json-rpc.ws-address': '127.0.0.1:8546' } },
+      }),
+    ).toThrow(
+      /cannot override managed listener key "json-rpc\.ws-address"; configure "ports\.evm" instead/,
+    )
 
     const duplicateKeyOwner = Instance.wasmd.extend(
       Cosmos.extension(({ plan }) => {

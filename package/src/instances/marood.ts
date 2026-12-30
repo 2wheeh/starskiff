@@ -140,9 +140,7 @@ export function resolveMaroodPrivacyZkRuntime(
 
   assertValidPrivacyZkArtifactsDir(artifacts)
 
-  const artifactDirectory = containerRuntime
-    ? PRIVACY_ZK_CONTAINER_DIRECTORY
-    : artifacts.directory
+  const artifactDirectory = containerRuntime ? PRIVACY_ZK_CONTAINER_DIRECTORY : artifacts.directory
 
   return {
     environment: {
@@ -173,20 +171,30 @@ export type PatchMaroodGenesisOptions = {
  * okrw/pcl/eas/agent module params. Shared denom and bank metadata patching is
  * handled by `patchDenom` and `Evm.cosmos`.
  */
-export function patchMaroodGenesis(genesis: Cosmos.Genesis, opts: PatchMaroodGenesisOptions): Cosmos.Genesis {
+export function patchMaroodGenesis(
+  genesis: Cosmos.Genesis,
+  opts: PatchMaroodGenesisOptions,
+): Cosmos.Genesis {
   const { preset, preinstalls, privacyGenesis, policyAdmin, minterAddress, entrypoints } = opts
   const feeDenom = preset.feeDenom
 
   if (typeof privacyGenesis !== 'string' || !path.isAbsolute(privacyGenesis)) {
-    throw new Error('marood: privacyGenesis must be an absolute host path to a fresh Privacy V4 JSON file.')
+    throw new Error(
+      'marood: privacyGenesis must be an absolute host path to a fresh Privacy V4 JSON file.',
+    )
   }
   const privacy = JSON.parse(fs.readFileSync(privacyGenesis, 'utf-8'))
   if (privacy?.format_version !== 4 || privacy.mode !== 'FRESH' || privacy.initial_height !== 1) {
-    throw new Error('marood: privacyGenesis must describe FRESH Privacy V4 genesis at initial_height 1.')
+    throw new Error(
+      'marood: privacyGenesis must describe FRESH Privacy V4 genesis at initial_height 1.',
+    )
   }
-  if (!Array.isArray(privacy.asset_registry) || !privacy.asset_registry.some(
-    (asset: { canonical_denom?: string } | null) => asset?.canonical_denom === feeDenom,
-  )) {
+  if (
+    !Array.isArray(privacy.asset_registry) ||
+    !privacy.asset_registry.some(
+      (asset: { canonical_denom?: string } | null) => asset?.canonical_denom === feeDenom,
+    )
+  ) {
     throw new Error(`marood: privacyGenesis must register the native fee denom ${feeDenom}.`)
   }
   genesis.app_state.privacy = privacy
@@ -209,12 +217,17 @@ export function patchMaroodGenesis(genesis: Cosmos.Genesis, opts: PatchMaroodGen
 
   if (policyAdmin && pcl?.params) {
     const policies: { config: { contract: string; admin: string }; policies?: unknown[] }[] =
-      pcl.contract_policies ??= []
-    const privacyPolicy = policies.find((policy) => policy.config.contract === MAROO_PRIVACY_PRECOMPILE)
+      (pcl.contract_policies ??= [])
+    const privacyPolicy = policies.find(
+      (policy) => policy.config.contract === MAROO_PRIVACY_PRECOMPILE,
+    )
     if (privacyPolicy) {
       privacyPolicy.config.admin = policyAdmin
     } else {
-      policies.push({ config: { contract: MAROO_PRIVACY_PRECOMPILE, admin: policyAdmin }, policies: [] })
+      policies.push({
+        config: { contract: MAROO_PRIVACY_PRECOMPILE, admin: policyAdmin },
+        policies: [],
+      })
     }
   }
 
@@ -253,7 +266,9 @@ const marooExtension = Cosmos.extension<
     throw new Error('marood: evmChainId is determined by "network" and cannot be overridden.')
   }
   if (typeof privacyGenesis !== 'string' || !path.isAbsolute(privacyGenesis)) {
-    throw new Error('marood: privacyGenesis must be an absolute host path to a fresh Privacy V4 JSON file.')
+    throw new Error(
+      'marood: privacyGenesis must be an absolute host path to a fresh Privacy V4 JSON file.',
+    )
   }
 
   plan.configure({

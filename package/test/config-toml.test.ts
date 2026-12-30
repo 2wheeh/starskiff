@@ -2,13 +2,14 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { parse } from 'smol-toml'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { patchToml } from '../src/cosmos/toml.js'
 
 describe('typed TOML config patching', () => {
   const directories: string[] = []
   afterEach(() => {
-    for (const directory of directories.splice(0)) fs.rmSync(directory, { recursive: true, force: true })
+    for (const directory of directories.splice(0))
+      fs.rmSync(directory, { recursive: true, force: true })
   })
 
   function config(contents: string) {
@@ -40,7 +41,9 @@ describe('typed TOML config patching', () => {
     expect((parse(fs.readFileSync(file, 'utf8')) as any)['grpc-web'].address).toBe('0.0.0.0:19091')
 
     patchToml(file, { 'grpc-web.address': '127.0.0.1:29091' }, 'legacy', optionalDefaults)
-    expect((parse(fs.readFileSync(file, 'utf8')) as any)['grpc-web'].address).toBe('127.0.0.1:29091')
+    expect((parse(fs.readFileSync(file, 'utf8')) as any)['grpc-web'].address).toBe(
+      '127.0.0.1:29091',
+    )
   })
 
   it('fails fast when required keys are missing (including drifted layouts or typos)', () => {
@@ -56,25 +59,31 @@ describe('typed TOML config patching', () => {
   })
 
   it('serializes numbers, booleans, strings, arrays, nested sections, and 64-bit integers cleanly', () => {
-    const file = config([
-      'mode = "full"',
-      'max_int = 9223372036854775807',
-      '[evm]',
-      'http_enabled = false',
-      'http_port = 8545',
-      '[json-rpc]',
-      'api = ["eth", "net"]',
-      '[telemetry.prometheus]',
-      'enabled = false',
-    ].join('\n'))
+    const file = config(
+      [
+        'mode = "full"',
+        'max_int = 9223372036854775807',
+        '[evm]',
+        'http_enabled = false',
+        'http_port = 8545',
+        '[json-rpc]',
+        'api = ["eth", "net"]',
+        '[telemetry.prometheus]',
+        'enabled = false',
+      ].join('\n'),
+    )
 
-    patchToml(file, {
-      mode: 'validator',
-      'evm.http_enabled': true,
-      'evm.http_port': 18545,
-      'json-rpc.api': ['eth', 'net', 'web3', 'debug'],
-      'telemetry.prometheus.enabled': true,
-    }, 'seid')
+    patchToml(
+      file,
+      {
+        mode: 'validator',
+        'evm.http_enabled': true,
+        'evm.http_port': 18545,
+        'json-rpc.api': ['eth', 'net', 'web3', 'debug'],
+        'telemetry.prometheus.enabled': true,
+      },
+      'seid',
+    )
 
     const raw = fs.readFileSync(file, 'utf8')
     expect(raw).toContain('http_port = 18545')

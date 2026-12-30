@@ -20,7 +20,9 @@ export const seid = Cosmos.define({
   },
   validate({ chainId }) {
     if (PUBLIC_SEI_CHAIN_IDS.has(chainId)) {
-      throw new Error('Sei embeds public-network genesis for this chainId. Use a local chain ID such as starskiff-sei-1.')
+      throw new Error(
+        'Sei embeds public-network genesis for this chainId. Use a local chain ID such as starskiff-sei-1.',
+      )
     }
   },
   configToml: { mode: 'validator', 'p2p.bootstrap-peers': '' },
@@ -34,7 +36,13 @@ export const seid = Cosmos.define({
       // Sei's Tendermint fork selects its initial consensus participants from
       // this top-level list; collect-gentxs leaves it empty.
       const genTxs = (genesis.app_state.genutil?.gen_txs ?? []) as {
-        body: { messages: { pubkey: { key: string }; value: { amount: string }; description: { moniker: string } }[] }
+        body: {
+          messages: {
+            pubkey: { key: string }
+            value: { amount: string }
+            description: { moniker: string }
+          }[]
+        }
       }[]
       genesis.validators = genTxs.flatMap((tx) =>
         tx.body.messages.map((msg) => ({

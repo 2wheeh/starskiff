@@ -1,8 +1,4 @@
-export {
-  commandErrorMessage,
-  createCommandRunner,
-  type CommandRunner,
-} from './command.js'
+export { commandErrorMessage, createCommandRunner, type CommandRunner } from './command.js'
 export {
   CONTAINER_HOME,
   assertDockerAvailable,
@@ -21,8 +17,4 @@ export {
   type ProcessResolverOptions,
   type ProcessStartOptions,
 } from './process.js'
-export {
-  applyRuntimeEnvironment,
-  mergeRuntimeOptions,
-  type RuntimeOptions,
-} from './types.js'
+export { applyRuntimeEnvironment, mergeRuntimeOptions, type RuntimeOptions } from './types.js'

@@ -27,7 +27,8 @@ function fail(msg) {
 const manifest = JSON.parse(readFileSync(path.join(ROOT, 'config/images.json'), 'utf8'))
 const images = manifest.images ?? []
 
-if (images.length === 0) fail('config/images.json has no images — an empty manifest must not pass silently.')
+if (images.length === 0)
+  fail('config/images.json has no images — an empty manifest must not pass silently.')
 
 const seen = new Set()
 for (const img of images) {
@@ -38,20 +39,30 @@ for (const img of images) {
 for (const img of images) {
   // Every stringy field that could flow into a build/push command.
   const surface = [
-    img.name, img.repo, img.ref, img.commit, img.context, img.image,
-    ...(img.platforms ?? []), img.note,
+    img.name,
+    img.repo,
+    img.ref,
+    img.commit,
+    img.context,
+    img.image,
+    ...(img.platforms ?? []),
+    img.note,
   ].filter((v) => typeof v === 'string')
 
   for (const field of surface) {
     if (FORBIDDEN.test(field)) {
-      fail(`config/images.json entry "${img.name}" contains a forbidden token in "${field}". ` +
-        `maroo/marood must never be a public publish target.`)
+      fail(
+        `config/images.json entry "${img.name}" contains a forbidden token in "${field}". ` +
+          `maroo/marood must never be a public publish target.`,
+      )
     }
   }
 
   if (!APPROVED.has(img.name)) {
-    fail(`"${img.name}" is not in the publish allowlist [${[...APPROVED].join(', ')}]. ` +
-      `Add it explicitly to APPROVED in scripts/check-image-allowlist.mjs if redistribution is intended.`)
+    fail(
+      `"${img.name}" is not in the publish allowlist [${[...APPROVED].join(', ')}]. ` +
+        `Add it explicitly to APPROVED in scripts/check-image-allowlist.mjs if redistribution is intended.`,
+    )
   }
 }
 

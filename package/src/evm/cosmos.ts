@@ -1,9 +1,5 @@
 import { extension, type Extension } from '../cosmos/extension.js'
-import {
-  assertEthermintPkTypeUrl,
-  assertValidEvmChainId,
-  createEvmEndpoint,
-} from './endpoint.js'
+import { assertEthermintPkTypeUrl, assertValidEvmChainId, createEvmEndpoint } from './endpoint.js'
 import { normalizeActiveStaticPrecompiles } from './precompiles.js'
 import {
   DEFAULT_COSMOS_EVM_PK_TYPE_URL,
@@ -36,7 +32,9 @@ export function cosmos<AllowOverride extends boolean = true>(
   options: Omit<CosmosEvmOptions<AllowOverride>, 'chainId'> & { chainId: DefiniteChainIdOption },
 ): Extension<CosmosEvmParamsFor<AllowOverride>, EndpointInstance<true>>
 export function cosmos<AllowOverride extends boolean = true>(
-  options: Omit<CosmosEvmOptions<AllowOverride>, 'defaultChainId'> & { defaultChainId: DefiniteChainIdOption },
+  options: Omit<CosmosEvmOptions<AllowOverride>, 'defaultChainId'> & {
+    defaultChainId: DefiniteChainIdOption
+  },
 ): Extension<CosmosEvmParamsFor<AllowOverride>, EndpointInstance<true>>
 export function cosmos<AllowOverride extends boolean = true>(
   options?: CosmosEvmOptions<AllowOverride>,
@@ -56,7 +54,11 @@ export function cosmos<AllowOverride extends boolean = true>(
   } = options
 
   return extension<CosmosEvmParameters, EndpointInstance<boolean>>(({ params, plan }) => {
-    if (!allowChainIdOverride && 'evmChainId' in params && (params as { evmChainId?: unknown }).evmChainId !== undefined) {
+    if (
+      !allowChainIdOverride &&
+      'evmChainId' in params &&
+      (params as { evmChainId?: unknown }).evmChainId !== undefined
+    ) {
       throw new Error('evmChainId cannot be overridden when allowChainIdOverride is false.')
     }
     const requestedChainId = allowChainIdOverride ? params.evmChainId : undefined
@@ -86,9 +88,7 @@ export function cosmos<AllowOverride extends boolean = true>(
       const maxAllowed = phase === 'resolved' && explicit !== undefined ? 1 : 0
       if (flagCount > maxAllowed) {
         if (explicit !== undefined) {
-          throw new Error(
-            `evmChainId cannot be combined with ${EVM_CHAIN_ID_FLAG} in startArgs.`,
-          )
+          throw new Error(`evmChainId cannot be combined with ${EVM_CHAIN_ID_FLAG} in startArgs.`)
         }
         if (allowChainIdOverride) {
           throw new Error(
@@ -105,9 +105,7 @@ export function cosmos<AllowOverride extends boolean = true>(
     // omitted → chain default; explicit `undefined` → leave untouched;
     // `[]` → disable all; `[...]` → overwrite.
     const activeStaticPrecompiles =
-      'activeStaticPrecompiles' in params
-        ? params.activeStaticPrecompiles
-        : defaultPrecompiles
+      'activeStaticPrecompiles' in params ? params.activeStaticPrecompiles : defaultPrecompiles
 
     plan.configure({
       defaults: {
@@ -140,7 +138,8 @@ export function cosmos<AllowOverride extends boolean = true>(
             | undefined
 
           if (evm?.params && activeStaticPrecompiles !== undefined) {
-            evm.params.active_static_precompiles = normalizeActiveStaticPrecompiles(activeStaticPrecompiles)
+            evm.params.active_static_precompiles =
+              normalizeActiveStaticPrecompiles(activeStaticPrecompiles)
           }
 
           if (evm && preinstalls !== undefined) {
@@ -157,22 +156,25 @@ export function cosmos<AllowOverride extends boolean = true>(
 
           if (genesis.app_state.bank) {
             const display = denomMetadata?.display ?? feeDenom.replace(/^[au]/, '')
-            const denomUnits = display === feeDenom
-              ? [{ denom: feeDenom, exponent: 0, aliases: [] }]
-              : [
-                  { denom: feeDenom, exponent: 0, aliases: [] },
-                  { denom: display, exponent: resolved.decimals, aliases: [] },
-                ]
-            genesis.app_state.bank.denom_metadata = [{
-              description: `The native token for ${resolved.name}.`,
-              denom_units: denomUnits,
-              base: feeDenom,
-              display,
-              name: denomMetadata?.name ?? display.toUpperCase(),
-              symbol: denomMetadata?.symbol ?? display.toUpperCase(),
-              uri: '',
-              uri_hash: '',
-            }]
+            const denomUnits =
+              display === feeDenom
+                ? [{ denom: feeDenom, exponent: 0, aliases: [] }]
+                : [
+                    { denom: feeDenom, exponent: 0, aliases: [] },
+                    { denom: display, exponent: resolved.decimals, aliases: [] },
+                  ]
+            genesis.app_state.bank.denom_metadata = [
+              {
+                description: `The native token for ${resolved.name}.`,
+                denom_units: denomUnits,
+                base: feeDenom,
+                display,
+                name: denomMetadata?.name ?? display.toUpperCase(),
+                symbol: denomMetadata?.symbol ?? display.toUpperCase(),
+                uri: '',
+                uri_hash: '',
+              },
+            ]
           }
         },
       },

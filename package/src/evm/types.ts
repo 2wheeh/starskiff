@@ -31,13 +31,15 @@ export type EndpointInstance<HasChainId extends boolean = false> = {
   evmPort: number
   /** `http://{host}:{evmPort}` — JSON-RPC (EVM) endpoint. */
   evmUrl: string
-} & (HasChainId extends true ? {
-  /** EIP-155 EVM chain ID. */
-  evmChainId: number
-} : {
-  /** EIP-155 EVM chain ID when known or configured. */
-  evmChainId?: number
-})
+} & (HasChainId extends true
+  ? {
+      /** EIP-155 EVM chain ID. */
+      evmChainId: number
+    }
+  : {
+      /** EIP-155 EVM chain ID when known or configured. */
+      evmChainId?: number
+    })
 
 /** Full EVM-enabled Cosmos chain instance type. */
 export type Instance = CosmosInstance & EndpointInstance<false>
@@ -69,10 +71,9 @@ export type CosmosEvmParameters = {
 }
 
 /** Narrowed `Evm.cosmos(...)` parameters reflecting `allowChainIdOverride`. */
-export type CosmosEvmParamsFor<AllowOverride extends boolean> =
-  [AllowOverride] extends [false]
-    ? Omit<CosmosEvmParameters, 'evmChainId'>
-    : CosmosEvmParameters
+export type CosmosEvmParamsFor<AllowOverride extends boolean> = [AllowOverride] extends [false]
+  ? Omit<CosmosEvmParameters, 'evmChainId'>
+  : CosmosEvmParameters
 
 /** Internal helper for definite EIP-155 chain ID options (not re-exported from `evm/index.ts`). */
 export type DefiniteChainIdOption = number | ((context: ChainContext) => number)

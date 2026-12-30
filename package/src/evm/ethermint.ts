@@ -21,9 +21,7 @@ export function ethermint(
 export function ethermint(
   options?: EthermintOptions,
 ): Extension<EthermintParameters, EndpointInstance<false>>
-export function ethermint(
-  options: EthermintOptions = {},
-): Extension<EthermintParameters, any> {
+export function ethermint(options: EthermintOptions = {}): Extension<EthermintParameters, any> {
   const {
     chainId,
     pkTypeUrl = LEGACY_ETHERMINT_PK_TYPE_URL,

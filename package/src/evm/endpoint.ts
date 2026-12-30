@@ -81,9 +81,15 @@ export function createEvmEndpoint(options: EvmEndpointSetupOptions): EndpointIns
   })
 
   return {
-    get evmPort() { return getEvmPort() },
-    get evmUrl() { return plan.requireUrl('evm', 'evm') },
-    get evmChainId() { return resolveChainId() },
+    get evmPort() {
+      return getEvmPort()
+    },
+    get evmUrl() {
+      return plan.requireUrl('evm', 'evm')
+    },
+    get evmChainId() {
+      return resolveChainId()
+    },
   } as EndpointInstance<boolean>
 }
 
@@ -97,9 +103,7 @@ export function endpoint(
 export function endpoint(
   options?: EndpointOptions,
 ): Extension<EndpointParameters, EndpointInstance<false>>
-export function endpoint(
-  options: EndpointOptions = {},
-): Extension<EndpointParameters, any> {
+export function endpoint(options: EndpointOptions = {}): Extension<EndpointParameters, any> {
   const { chainId, appToml, appTomlKeys } = options
   const resolvedAppTomlKeys = appTomlKeys !== undefined ? [...appTomlKeys] : undefined
 

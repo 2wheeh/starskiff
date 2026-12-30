@@ -23,7 +23,9 @@ export const provenanced = Cosmos.define({
       const gov = genesis.app_state.gov?.params
       const minAmount = gov?.min_deposit?.[0]?.amount
       if (gov && minAmount) {
-        gov.expedited_min_deposit = [{ denom: feeDenom, amount: (BigInt(minAmount) * 5n).toString() }]
+        gov.expedited_min_deposit = [
+          { denom: feeDenom, amount: (BigInt(minAmount) * 5n).toString() },
+        ]
       }
     },
   },

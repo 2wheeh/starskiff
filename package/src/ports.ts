@@ -14,9 +14,7 @@ export function assertValidPort(name: string, port: number): void {
 }
 
 /** Validates explicit port specs synchronously at construction time (range + within-instance uniqueness). */
-export function assertDistinctPortSpecs(
-  specs: Readonly<Record<string, number | undefined>>,
-): void {
+export function assertDistinctPortSpecs(specs: Readonly<Record<string, number | undefined>>): void {
   const seen = new Map<number, string>()
   for (const [key, value] of Object.entries(specs)) {
     if (value === undefined) continue

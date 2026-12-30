@@ -1,7 +1,7 @@
-import { describe, it, expect } from 'vitest'
-import * as starskiff from '../dist/index.js'
-import { Instance, Cosmos, Evm } from '../dist/index.js'
-import { hermes, generateHermesConfig } from '../dist/hermes.js'
+import { describe, it, expect } from 'vite-plus/test'
+import * as starskiff from 'starskiff'
+import { Instance, Cosmos, Evm } from 'starskiff'
+import { hermes, generateHermesConfig } from 'starskiff/hermes'
 
 describe('smoke test (built output)', () => {
   describe('exports', () => {

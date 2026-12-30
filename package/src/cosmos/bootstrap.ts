@@ -2,10 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import type {
-  Definition,
-  StartContext,
-} from '../instance/types.js'
+import type { Definition, StartContext } from '../instance/types.js'
 import { allocatePorts } from '../ports.js'
 import {
   CONTAINER_HOME,
@@ -50,7 +47,10 @@ export type BootstrapInput = {
   configTomlEntries: readonly TomlPatchEntry[]
   appTomlEntries: readonly TomlPatchEntry[]
   startArgEntries: readonly (string[] | ((context: RuntimeContext) => string[]))[]
-  startArgValidators: readonly ((args: readonly string[], meta: { phase: 'static' | 'resolved'; context: ChainContext }) => void)[]
+  startArgValidators: readonly ((
+    args: readonly string[],
+    meta: { phase: 'static' | 'resolved'; context: ChainContext },
+  ) => void)[]
   runtimeEntries: readonly (RuntimeOptions | ((context: RuntimeContext) => RuntimeOptions))[]
   readinessChecks: readonly ((context: ReadinessContext) => Promise<boolean>)[]
   validatorSetup?: ValidatorSetupHook
@@ -81,7 +81,8 @@ function resolveTomlEntries(
   const required: Record<string, any> = {}
   const optional: Record<string, any> = {}
   for (const entry of entries) {
-    const resolved: TomlPatch = typeof entry.patch === 'function' ? entry.patch(context) : entry.patch
+    const resolved: TomlPatch =
+      typeof entry.patch === 'function' ? entry.patch(context) : entry.patch
     Object.assign(entry.optional ? optional : required, resolved)
   }
   return { required, optional }
@@ -139,7 +140,9 @@ export function createCosmosBootstrap(input: BootstrapInput): Definition {
 
   let activeAttempt: StartAttempt | undefined
 
-  function resetDynamicPorts(updateEndpoint?: (endpoint: { host?: string; port?: number }) => void) {
+  function resetDynamicPorts(
+    updateEndpoint?: (endpoint: { host?: string; port?: number }) => void,
+  ) {
     for (const [key, fixed] of Object.entries(portSpecs)) {
       livePorts[key] = fixed ?? 0
     }
@@ -206,15 +209,23 @@ export function createCosmosBootstrap(input: BootstrapInput): Definition {
     prefix,
     decimals,
     derivation,
-    get grpcPort() { return livePorts.grpc ?? 0 },
-    get apiPort() { return livePorts.api ?? 0 },
-    get rpcUrl() { return requireUrl('rpc', 'rpc') },
-    get grpcUrl() { return requireUrl('grpc', 'grpc') },
-    get apiUrl() { return requireUrl('api', 'api') },
+    get grpcPort() {
+      return livePorts.grpc ?? 0
+    },
+    get apiPort() {
+      return livePorts.api ?? 0
+    },
+    get rpcUrl() {
+      return requireUrl('rpc', 'rpc')
+    },
+    get grpcUrl() {
+      return requireUrl('grpc', 'grpc')
+    },
+    get apiUrl() {
+      return requireUrl('api', 'api')
+    },
 
-    async start(
-      { emitter, signal, setStartDiagnostics, setEndpoint }: StartContext,
-    ) {
+    async start({ emitter, signal, setStartDiagnostics, setEndpoint }: StartContext) {
       const attempt = createAttempt(setEndpoint)
       activeAttempt = attempt
       const homeDir = attempt.homeDir
@@ -245,7 +256,9 @@ export function createCosmosBootstrap(input: BootstrapInput): Definition {
           ports: { ...attemptPorts },
         }
         const mergedRuntime = mergeRuntimeOptions(
-          runtimeEntries.map((entry) => (typeof entry === 'function' ? entry(runtimeContext) : entry)),
+          runtimeEntries.map((entry) =>
+            typeof entry === 'function' ? entry(runtimeContext) : entry,
+          ),
         )
 
         const runner = createCommandRunner({
@@ -287,8 +300,12 @@ export function createCosmosBootstrap(input: BootstrapInput): Definition {
         // 3. Validator + funded genesis accounts
         await run('validator setup', ['keys', 'add', 'validator', '--keyring-backend', 'test'])
         await run('validator setup', [
-          ...genesisCommand, 'add-genesis-account', 'validator',
-          `${validatorBalance}${denom}`, '--keyring-backend', 'test',
+          ...genesisCommand,
+          'add-genesis-account',
+          'validator',
+          `${validatorBalance}${denom}`,
+          '--keyring-backend',
+          'test',
         ])
 
         for (let i = 0; i < accounts.length; i++) {
@@ -299,15 +316,18 @@ export function createCosmosBootstrap(input: BootstrapInput): Definition {
           try {
             await run('account recovery', recoverArgs, { input: `${account.mnemonic}\n` })
           } catch (error) {
-            throw new Error(
-              `Failed to recover key "${keyName}".\n${commandErrorMessage(error)}`,
-              { cause: error },
-            )
+            throw new Error(`Failed to recover key "${keyName}".\n${commandErrorMessage(error)}`, {
+              cause: error,
+            })
           }
 
           await run('genesis accounts', [
-            ...genesisCommand, 'add-genesis-account', keyName,
-            sortCoins(account.coins), '--keyring-backend', 'test',
+            ...genesisCommand,
+            'add-genesis-account',
+            keyName,
+            sortCoins(account.coins),
+            '--keyring-backend',
+            'test',
           ])
         }
 
@@ -333,7 +353,7 @@ export function createCosmosBootstrap(input: BootstrapInput): Definition {
           if (diskChanged && memoryChanged) {
             throw new Error(
               `Custom validator hook for "${name}" modified genesis.json both on disk and in memory; ` +
-              'choose a single mutation path to avoid losing updates.',
+                'choose a single mutation path to avoid losing updates.',
             )
           }
           if (memoryChanged) {
@@ -341,8 +361,14 @@ export function createCosmosBootstrap(input: BootstrapInput): Definition {
           }
         } else {
           await run('gentx', [
-            ...genesisCommand, 'gentx', 'validator', `${validatorStake}${denom}`,
-            '--chain-id', chainId, '--keyring-backend', 'test',
+            ...genesisCommand,
+            'gentx',
+            'validator',
+            `${validatorStake}${denom}`,
+            '--chain-id',
+            chainId,
+            '--keyring-backend',
+            'test',
           ])
 
           const extraStake = computeExtraValidatorStake(validatorStake, extraValidators)
@@ -350,8 +376,12 @@ export function createCosmosBootstrap(input: BootstrapInput): Definition {
             const valName = `validator-${i}`
             await run('validator setup', ['keys', 'add', valName, '--keyring-backend', 'test'])
             await run('genesis accounts', [
-              ...genesisCommand, 'add-genesis-account', valName,
-              `${validatorBalance}${denom}`, '--keyring-backend', 'test',
+              ...genesisCommand,
+              'add-genesis-account',
+              valName,
+              `${validatorBalance}${denom}`,
+              '--keyring-backend',
+              'test',
             ])
 
             const consHome = fs.mkdtempSync(path.join(os.tmpdir(), 'starskiff-cons-'))
@@ -363,23 +393,40 @@ export function createCosmosBootstrap(input: BootstrapInput): Definition {
               return result
             }
             try {
-              await runInConsHome('validator consensus setup', ['init', valName, '--chain-id', chainId])
+              await runInConsHome('validator consensus setup', [
+                'init',
+                valName,
+                '--chain-id',
+                chainId,
+              ])
               let pubkey: string
               try {
-                pubkey = (await runInConsHome('validator consensus setup', ['comet', 'show-validator'])).stdout
+                pubkey = (
+                  await runInConsHome('validator consensus setup', ['comet', 'show-validator'])
+                ).stdout
               } catch {
                 checkActive()
-                pubkey = (await runInConsHome('validator consensus setup', ['tendermint', 'show-validator'])).stdout
+                pubkey = (
+                  await runInConsHome('validator consensus setup', ['tendermint', 'show-validator'])
+                ).stdout
               }
               await run('gentx', [
-                ...genesisCommand, 'gentx', valName, `${extraStake}${denom}`,
-                '--pubkey', pubkey.trim(),
-                '--moniker', valName,
+                ...genesisCommand,
+                'gentx',
+                valName,
+                `${extraStake}${denom}`,
+                '--pubkey',
+                pubkey.trim(),
+                '--moniker',
+                valName,
                 '--output-document',
                 image
                   ? `${CONTAINER_HOME}/config/gentx/gentx-${valName}.json`
                   : path.join(homeDir, 'config', 'gentx', `gentx-${valName}.json`),
-                '--chain-id', chainId, '--keyring-backend', 'test',
+                '--chain-id',
+                chainId,
+                '--keyring-backend',
+                'test',
               ])
             } finally {
               try {
@@ -441,8 +488,12 @@ export function createCosmosBootstrap(input: BootstrapInput): Definition {
           {
             'api.enable': true,
             'api.address': `tcp://0.0.0.0:${attemptPorts.api}`,
-            ...(portSpecs.grpc === undefined ? {} : { 'grpc.address': `0.0.0.0:${attemptPorts.grpc}` }),
-            ...(portSpecs.grpcWeb === undefined ? {} : { 'grpc-web.address': `0.0.0.0:${attemptPorts.grpcWeb}` }),
+            ...(portSpecs.grpc === undefined
+              ? {}
+              : { 'grpc.address': `0.0.0.0:${attemptPorts.grpc}` }),
+            ...(portSpecs.grpcWeb === undefined
+              ? {}
+              : { 'grpc-web.address': `0.0.0.0:${attemptPorts.grpcWeb}` }),
             ...(minimumGasPrices === undefined ? {} : { 'minimum-gas-prices': minimumGasPrices }),
             ...appPatches.required,
           },
@@ -509,10 +560,8 @@ export function createCosmosBootstrap(input: BootstrapInput): Definition {
                   const res = await fetch(`${rpcUrl}/status`, { signal: pollSignal })
                   if (res.ok) {
                     type Status = { sync_info?: { latest_block_height?: string } }
-                    const data = await res.json() as Status & { result?: Status }
-                    const height = Number(
-                      (data.result ?? data).sync_info?.latest_block_height ?? 0,
-                    )
+                    const data = (await res.json()) as Status & { result?: Status }
+                    const height = Number((data.result ?? data).sync_info?.latest_block_height ?? 0)
                     if (height > 0) {
                       let allReady = true
                       for (const check of readinessChecks) {
@@ -544,7 +593,9 @@ export function createCosmosBootstrap(input: BootstrapInput): Definition {
               if (settled) return
               finish()
               const tail = recentOutput.join('').trim().split('\n').slice(-5).join(' | ')
-              reject(`${name} exited before readiness with code ${code}${tail ? `: ${tail}` : ''}`)
+              void reject(
+                `${name} exited before readiness with code ${code}${tail ? `: ${tail}` : ''}`,
+              )
             })
           },
         })

@@ -3,13 +3,7 @@ import type { EventTypes as Events } from '../runtime/process.js'
 
 export type { Events }
 
-export type Status =
-  | 'idle'
-  | 'starting'
-  | 'started'
-  | 'stopping'
-  | 'stopped'
-  | 'restarting'
+export type Status = 'idle' | 'starting' | 'started' | 'stopping' | 'stopped' | 'restarting'
 
 /** A managed base instance with lifecycle control and event emitting. */
 export type Base = {
@@ -81,10 +75,7 @@ export type Definition = {
 }
 
 /** Callable returned by {@link define}. */
-export type Factory<
-  P,
-  R extends Definition = Definition,
-> = (
+export type Factory<P, R extends Definition = Definition> = (
   ...args: undefined extends P
     ? [parameters?: P, options?: Options]
     : [parameters: P, options?: Options]
