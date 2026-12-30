@@ -2,10 +2,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import * as Cosmos from '../cosmos/index.js'
 import * as Evm from '../evm/index.js'
+import type { Preinstall } from '../evm/types.js'
 import type { RuntimeOptions } from '../runtime/types.js'
-import { MAROO_PREINSTALLS, type EvmPreinstall } from './marood-preinstalls.js'
+import { MAROO_PREINSTALLS } from './marood-preinstalls.js'
 
-export type { EvmPreinstall }
 export { MAROO_PREINSTALLS }
 
 /** Network preset selector for marood instances. */
@@ -97,7 +97,7 @@ export type MaroodDomainParameters = {
   /** Network preset selecting chain ids and denoms. @default "testnet" */
   network?: MaroodNetwork
   /** Contracts preinstalled at genesis (`evm.preinstalls`). Pass `[]` to disable. */
-  preinstalls?: readonly EvmPreinstall[]
+  preinstalls?: readonly Preinstall[]
   /** Bech32 address for `pcl.params.policy_admin` and Privacy contract-policy owner. */
   policyAdmin?: string
   /** Bech32 address for `okrw.params.minter_address`. */
@@ -160,7 +160,7 @@ export function resolveMaroodPrivacyZkRuntime(
 /** Options for {@link patchMaroodGenesis}. */
 export type PatchMaroodGenesisOptions = {
   preset: MaroodNetworkPreset
-  preinstalls: readonly EvmPreinstall[]
+  preinstalls: readonly Preinstall[]
   privacyGenesis: string
   policyAdmin?: string
   minterAddress?: string

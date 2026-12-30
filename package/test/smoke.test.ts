@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest'
 import * as starskiff from '../dist/index.js'
 import { Instance, Cosmos, Evm } from '../dist/index.js'
 import { hermes, generateHermesConfig } from '../dist/hermes.js'
-import type { EventTypes } from '../dist/index.js'
 
 describe('smoke test (built output)', () => {
   describe('exports', () => {
@@ -42,6 +41,7 @@ describe('smoke test (built output)', () => {
 
     it('does not export removed findFreePorts from package root', () => {
       expect('findFreePorts' in starskiff).toBe(false)
+      expect('EventTypes' in starskiff).toBe(false)
     })
 
     it('attaches chain defaults to their instance factories', () => {
@@ -175,7 +175,7 @@ describe('smoke test (built output)', () => {
       const instance = custom()
       expect(instance.name).toBe('custom')
       expect(instance.status).toBe('idle')
-      const _eventCheck: keyof EventTypes = 'listening'
+      const _eventCheck: keyof Instance.Events = 'listening'
       expect(_eventCheck).toBe('listening')
     })
   })

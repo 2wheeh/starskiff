@@ -12,7 +12,7 @@ export {
   type EndpointParameters,
   type EthermintOptions,
   type EthermintParameters,
-  type EvmPreinstall,
   type Instance,
   type Ports,
+  type Preinstall,
 } from './types.js'

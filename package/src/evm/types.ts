@@ -7,7 +7,7 @@ export const DEFAULT_COSMOS_EVM_PK_TYPE_URL = '/cosmos.evm.crypto.v1.ethsecp256k
 export const LEGACY_ETHERMINT_PK_TYPE_URL = '/ethermint.crypto.v1.ethsecp256k1.PubKey'
 
 /** A contract preinstalled at genesis via `app_state.evm.preinstalls`. */
-export type EvmPreinstall = {
+export type Preinstall = {
   name: string
   address: string
   code: string
@@ -89,7 +89,7 @@ export type CosmosEvmOptions<AllowOverride extends boolean = boolean> = {
   /** Default `evm.params.active_static_precompiles` for this chain. */
   precompiles?: readonly string[]
   /** Contracts preinstalled at genesis via `app_state.evm.preinstalls`. */
-  preinstalls?: readonly EvmPreinstall[]
+  preinstalls?: readonly Preinstall[]
   /** Override `bank.denom_metadata` display unit, symbol, and currency name. */
   denomMetadata?: DenomMetadataOptions
   /**

@@ -15,8 +15,8 @@ function source(name: string, binary: string): InstanceSource {
 
 const chains = [
   { name: 'provenanced', create: Instance.provenanced, prefix: 'pb', coinType: 505, denom: 'nhash', chainId: 'pio-mainnet-1' },
-  { name: 'cronosd', create: (params: object, options: Instance.InstanceOptions) => Instance.cronosd({ ...params, ...source('CRONOSD', 'cronosd') }, options), prefix: 'crc', coinType: 60, denom: 'basecro', chainId: 'cronosmainnet_25-1', evmChainId: 25 },
-  { name: 'dydxprotocold', create: (params: object, options: Instance.InstanceOptions) => Instance.dydxprotocold({ ...params, ...source('DYDXPROTOCOLD', 'dydxprotocold') }, options), prefix: 'dydx', coinType: 118, denom: 'adydx', chainId: 'dydx-mainnet-1' },
+  { name: 'cronosd', create: (params: object, options: Instance.Options) => Instance.cronosd({ ...params, ...source('CRONOSD', 'cronosd') }, options), prefix: 'crc', coinType: 60, denom: 'basecro', chainId: 'cronosmainnet_25-1', evmChainId: 25 },
+  { name: 'dydxprotocold', create: (params: object, options: Instance.Options) => Instance.dydxprotocold({ ...params, ...source('DYDXPROTOCOLD', 'dydxprotocold') }, options), prefix: 'dydx', coinType: 118, denom: 'adydx', chainId: 'dydx-mainnet-1' },
   { name: 'seid', create: Instance.seid, prefix: 'sei', coinType: 118, denom: 'usei', chainId: 'starskiff-sei-1', evmChainId: 713714 },
   { name: 'thornode', create: Instance.thornode, prefix: 'thor', coinType: 931, denom: 'rune', chainId: 'thorchain-1' },
 ]
