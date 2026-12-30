@@ -6,7 +6,6 @@ import * as Evm from '../evm/index.js'
  * in cosmos/evm, sorted ascending as required by genesis validation.
  */
 export const EVMD_DEFAULT_PRECOMPILES: readonly string[] = [
-  '0x0000000000000000000000000000000000000100', // P256
   '0x0000000000000000000000000000000000000400', // Bech32
   '0x0000000000000000000000000000000000000800', // Staking
   '0x0000000000000000000000000000000000000801', // Distribution
@@ -19,11 +18,11 @@ export const EVMD_DEFAULT_PRECOMPILES: readonly string[] = [
 ]
 
 /**
- * Multi-arch image starskiff publishes for cosmos/evm (`./cmd/evmd` v0.7.3),
+ * Multi-arch image starskiff publishes for cosmos/evm (`./cmd/evmd` v0.8.0),
  * pinned by immutable manifest digest (`config/images.json`).
  */
 export const EVMD_DEFAULT_IMAGE =
-  'ghcr.io/2wheeh/starskiff/evmd@sha256:41f4d25ccf44aee828f3a404391c96e807df66a1d5d269ce581d56f8cf9a921f'
+  'ghcr.io/2wheeh/starskiff/evmd@sha256:3513b9435eaadde9bb59a51b00e82163f32530d32969ba9343a977b8793ef5cd'
 
 /**
  * Defines an evmd instance — the canonical cosmos/evm reference chain

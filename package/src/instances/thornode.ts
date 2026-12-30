@@ -1,8 +1,8 @@
 import * as Cosmos from '../cosmos/index.js'
 
-/** Official THORChain mainnet v3.22.3 image (linux/amd64; arm64 needs emulation). */
+/** Official THORChain mainnet v3.22.4 image (linux/amd64; arm64 needs emulation). */
 export const THORNODE_DEFAULT_IMAGE =
-  'registry.gitlab.com/thorchain/thornode@sha256:3fdfbbb67a719d71aba71d2809c8bfffe8c9abfde8cf7b7f564ef073929dd0dd'
+  'registry.gitlab.com/thorchain/thornode@sha256:2ad2c48ff3e4e7c02fbf5791c4f6200376b09911eb3d8fa1840dc3605f90c2bb'
 
 /** A single-validator THORChain node. External chains, vault signing and Bifrost are not started. */
 export const thornode = Cosmos.define({

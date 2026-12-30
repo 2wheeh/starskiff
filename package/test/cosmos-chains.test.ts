@@ -87,7 +87,7 @@ for (const chain of chains) {
         expect(response.ok).toBe(true)
         const node = await response.json() as { status: string; version: string; total_bond: string }
         expect(node.status).toBe('Active')
-        expect(node.version).toBe('3.22.3')
+        expect(node.version).toBe('3.22.4')
         expect(node.total_bond).toBe('0')
       })
     }
