@@ -157,8 +157,8 @@ function resolveDerivation(
   return cloneDerivation(resolved)
 }
 
-function isExtension(input: ChainConfig | Extension<any, any, any>): input is Extension<any, any, any> {
-  return typeof (input as Extension<any, any, any>).setup === 'function'
+function isExtension(input: ChainConfig | Extension<any, any>): input is Extension<any, any> {
+  return typeof (input as Extension<any, any>).setup === 'function'
 }
 
 type RequiredKeys<T> = T extends unknown
@@ -187,17 +187,16 @@ export type ChainFactory<
   extend<
     ExtraParams extends Record<string, unknown> = {},
     ExtInstance extends Record<string, unknown> = {},
-    OmitParams extends string = never,
   >(
-    extension: Extension<ExtraParams, ExtInstance, OmitParams> &
+    extension: Extension<ExtraParams, ExtInstance> &
       (Extract<RequiredKeys<ExtraParams>, Omitted> extends never
         ? unknown
         : { readonly __omittedParameterRequired: Extract<RequiredKeys<ExtraParams>, Omitted> }),
   ): ChainFactory<
-    DistributiveOmit<Params, OmitParams> & DistributiveOmit<ExtraParams, Omitted | OmitParams>,
+    Params & DistributiveOmit<ExtraParams, Omitted>,
     ExtraInstance & ExtInstance,
     Meta,
-    Omitted | OmitParams
+    Omitted
   >
 } & Meta
 
@@ -215,11 +214,12 @@ function buildChainFactory<
   Params extends Record<string, unknown>,
   ExtraInstance extends Record<string, unknown>,
   Meta extends Record<string, unknown>,
+  Omitted extends string = never,
 >(
   baseOptions: DefineOptions<string | undefined, Record<string, unknown>, keyof BaseParameters & string>,
-  extensions: readonly Extension<any, any, any>[],
+  extensions: readonly Extension<any, any>[],
   meta: Meta,
-): ChainFactory<Params, ExtraInstance, Meta> {
+): ChainFactory<Params, ExtraInstance, Meta, Omitted> {
   const omittedKeys = baseOptions.omit ?? []
 
   const instanceFactory = defineInstance((rawParameters: Params | undefined) => {
@@ -427,10 +427,15 @@ function buildChainFactory<
   })
 
   const factory = ((parameters?: Params, options?: Options) =>
-    instanceFactory(parameters as never, options)) as unknown as ChainFactory<Params, ExtraInstance, Meta>
+    instanceFactory(parameters as never, options)) as unknown as ChainFactory<Params, ExtraInstance, Meta, Omitted>
 
-  factory.extend = (configOrExtension: ChainConfig | Extension<any, any, any>) => {
-    const ext: Extension<any, any, any> = isExtension(configOrExtension)
+  factory.extend = (configOrExtension: ChainConfig | Extension<any, any>) => {
+    if (!configOrExtension || typeof configOrExtension !== 'object') {
+      throw new Error(
+        'ChainFactory.extend() expects a ChainConfig object or Cosmos.extension(...) result.',
+      )
+    }
+    const ext: Extension<any, any> = isExtension(configOrExtension)
       ? configOrExtension
       : { setup({ plan }) { plan.configure(configOrExtension) } }
     return buildChainFactory(baseOptions, [...extensions, ext], meta) as any

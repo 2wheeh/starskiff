@@ -706,6 +706,28 @@ describe('extension composition invariants', () => {
     expect(instance.evmChainId).toBe(200)
   })
 
+  it('validates Cosmos.extension() and ChainFactory.extend() inputs synchronously', () => {
+    expect(() => Cosmos.extension({ defaults: { chainId: 'x' } } as any)).toThrow(
+      'Cosmos.extension(setup) requires a setup function. Pass plain ChainConfig objects directly to `.extend(config)`.',
+    )
+    expect(() => Cosmos.extension(null as any)).toThrow(
+      'Cosmos.extension(setup) requires a setup function. Pass plain ChainConfig objects directly to `.extend(config)`.',
+    )
+
+    expect(() => Instance.simd.extend(null as any)).toThrow(
+      'ChainFactory.extend() expects a ChainConfig object or Cosmos.extension(...) result.',
+    )
+    expect(() => Instance.simd.extend(undefined as any)).toThrow(
+      'ChainFactory.extend() expects a ChainConfig object or Cosmos.extension(...) result.',
+    )
+    expect(() => Instance.simd.extend('bad' as any)).toThrow(
+      'ChainFactory.extend() expects a ChainConfig object or Cosmos.extension(...) result.',
+    )
+    expect(() => Instance.simd.extend((() => {}) as any)).toThrow(
+      'ChainFactory.extend() expects a ChainConfig object or Cosmos.extension(...) result.',
+    )
+  })
+
   it('rejects extensions attempting to shadow reserved lifecycle keys', () => {
     const broken = Cosmos.define({
       name: 'reserved-test',

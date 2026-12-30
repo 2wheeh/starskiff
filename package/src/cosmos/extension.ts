@@ -57,16 +57,14 @@ type ExtensionReturn<ExtraInstance extends Record<string, unknown>> =
 /**
  * Composable Cosmos chain extension accepted by `.extend(...)`.
  *
- * Extensions can add parameters (`ExtraParams`), attach extra properties or
- * getters to the returned instance (`ExtraInstance`), or narrow unsupported
- * base parameters (`OmitParams`).
+ * Extensions can add parameters (`ExtraParams`) and attach extra properties or
+ * getters to the returned instance (`ExtraInstance`). Parameter omission is
+ * configured statically via `Cosmos.define({ omit })`.
  */
 export type Extension<
   ExtraParams extends Record<string, unknown> = {},
   ExtraInstance extends Record<string, unknown> = {},
-  OmitParams extends string = never,
 > = {
-  readonly __omitParams?: OmitParams
   setup(context: ExtensionContext<ExtraParams>): ExtensionReturn<ExtraInstance>
 }
 
@@ -74,21 +72,25 @@ export type Extension<
  * Creates a dynamic {@link Extension} for `Cosmos.define(...).extend(...)` or
  * `Instance.<chain>.extend(...)`.
  *
+ * Parameter omission is configured statically via `Cosmos.define({ omit })`.
  * For plain declarative presets (defaults, genesis hooks, TOML patches, etc.),
  * pass the {@link ChainConfig} object directly to `.extend(...)`.
  */
 export function extension<
   ExtraParams extends Record<string, unknown> = {},
   ExtraInstance extends Record<string, unknown> = {},
-  OmitParams extends string = never,
 >(
   setup: (
     context: ExtensionContext<ExtraParams>,
   ) => ExtensionReturn<SafeExtensionInstance<ExtraInstance>>,
-): Extension<ExtraParams, NormalizedExtensionInstance<ExtraInstance>, OmitParams> {
+): Extension<ExtraParams, NormalizedExtensionInstance<ExtraInstance>> {
+  if (typeof setup !== 'function') {
+    throw new Error(
+      'Cosmos.extension(setup) requires a setup function. Pass plain ChainConfig objects directly to `.extend(config)`.',
+    )
+  }
   return { setup } as unknown as Extension<
     ExtraParams,
-    NormalizedExtensionInstance<ExtraInstance>,
-    OmitParams
+    NormalizedExtensionInstance<ExtraInstance>
   >
 }
