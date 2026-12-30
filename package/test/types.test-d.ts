@@ -273,6 +273,21 @@ expectTypeOf(indexedExt().requestCount).toBeNumber()
 // @ts-expect-error Missing required return value for ExtraInstance.
 Cosmos.extension<{}, { customProp: string }>(() => {})
 
+// Dynamic OmitParams was removed from Extension / Cosmos.extension
+// @ts-expect-error Cosmos.Extension no longer accepts a 3rd OmitParams type parameter.
+type _RemovedExtensionOmitParams = Cosmos.Extension<{}, {}, 'privacyGenesis'>
+// @ts-expect-error Cosmos.extension no longer accepts a 3rd OmitParams type parameter.
+Cosmos.extension<{}, {}, 'privacyGenesis'>(() => {})
+
+const extendedMaroodWithExt = Instance.marood.extend(Cosmos.extension(() => {}))
+extendedMaroodWithExt({ image: 'maroo:local', privacyGenesis: marooFixtures.testnetGenesis })
+// @ts-expect-error Extending marood still requires a runtime source.
+extendedMaroodWithExt({ privacyGenesis: marooFixtures.testnetGenesis })
+// @ts-expect-error Extending marood still requires privacyGenesis.
+extendedMaroodWithExt({ image: 'maroo:local' })
+// @ts-expect-error Extending marood still requires parameters.
+extendedMaroodWithExt()
+
 // define({ meta }) preserves typed metadata across .extend()
 const withStaticMeta = Cosmos.define({
   name: 'meta-typed',
