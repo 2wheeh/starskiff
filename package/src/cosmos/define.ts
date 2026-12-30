@@ -15,6 +15,7 @@ import type {
   DerivationOverride,
   DistributiveOmit,
   GenesisHook,
+  GenesisPatch,
   Instance as CosmosInstance,
   ReadinessContext,
   RuntimeContext,
@@ -79,51 +80,90 @@ const RESERVED_INSTANCE_KEYS = new Set<PropertyKey>([
   'apiUrl',
 ])
 
+function validateDerivation(derivation: AccountDerivation): void {
+  if (typeof derivation.type !== 'string' || derivation.type.trim() === '') {
+    throw new Error('derivation: "type" must be a non-empty string.')
+  }
+  if (typeof derivation.hdPath !== 'string' || derivation.hdPath.trim() === '') {
+    throw new Error('derivation: "hdPath" must be a non-empty string.')
+  }
+  if (
+    derivation.pkTypeUrl !== undefined
+    && (typeof derivation.pkTypeUrl !== 'string' || derivation.pkTypeUrl.trim() === '')
+  ) {
+    throw new Error('derivation: "pkTypeUrl" must be a non-empty string.')
+  }
+}
+
 function cloneDerivation(derivation: AccountDerivation): AccountDerivation {
-  return derivation.type === 'ethermint'
-    ? { type: 'ethermint', hdPath: derivation.hdPath, pkTypeUrl: derivation.pkTypeUrl }
-    : { type: 'cosmos', hdPath: derivation.hdPath }
+  return derivation.pkTypeUrl !== undefined
+    ? { type: derivation.type, hdPath: derivation.hdPath, pkTypeUrl: derivation.pkTypeUrl }
+    : { type: derivation.type, hdPath: derivation.hdPath }
 }
 
 /**
  * Resolves account derivation across three precedence layers:
  * defaults < user override < forced override.
  *
- * Kept strictly EVM-agnostic: if a caller explicitly switches a non-ethermint
- * chain to `'ethermint'`, they must also supply `pkTypeUrl`. Always returns a
- * fresh object so mutating one instance never leaks into another.
+ * Kept strictly scheme-agnostic: switching to a non-default derivation type
+ * clears the prior scheme's `hdPath`/`pkTypeUrl` and requires an explicit
+ * `hdPath` unless switching back to `'cosmos'`. Always returns a fresh object
+ * so mutating one instance never leaks into another.
  */
 function resolveDerivation(
   defaultDerivation: AccountDerivation | undefined,
   userOverride: DerivationOverride | undefined,
   forcedOverride: AccountDerivation | undefined,
+  options: { strict?: boolean } = {},
 ): AccountDerivation {
-  if (forcedOverride) return cloneDerivation(forcedOverride)
+  const strict = options.strict ?? true
+  if (forcedOverride) {
+    if (strict) validateDerivation(forcedOverride)
+    return cloneDerivation(forcedOverride)
+  }
 
   const base: AccountDerivation = defaultDerivation
     ? cloneDerivation(defaultDerivation)
     : { type: 'cosmos', hdPath: DEFAULT_COSMOS_HD_PATH }
 
-  if (!userOverride) return base
+  if (!userOverride) {
+    if (strict) validateDerivation(base)
+    return base
+  }
 
   const targetType = userOverride.type ?? base.type
-  if (targetType === 'ethermint') {
-    const baseEth = base.type === 'ethermint' ? base : undefined
-    const pkTypeUrl = userOverride.pkTypeUrl ?? baseEth?.pkTypeUrl
-    if (!pkTypeUrl) {
-      throw new Error('derivation: "pkTypeUrl" is required when configuring ethermint derivation.')
+  if (strict && (typeof targetType !== 'string' || targetType.trim() === '')) {
+    throw new Error('derivation: "type" must be a non-empty string.')
+  }
+
+  let resolved: AccountDerivation
+  if (targetType === base.type) {
+    resolved = {
+      type: targetType,
+      hdPath: userOverride.hdPath ?? base.hdPath,
+      pkTypeUrl: 'pkTypeUrl' in userOverride ? userOverride.pkTypeUrl : base.pkTypeUrl,
     }
-    return {
-      type: 'ethermint',
-      hdPath: userOverride.hdPath ?? baseEth?.hdPath ?? "m/44'/60'/0'/0/0",
-      pkTypeUrl,
+  } else if (targetType === 'cosmos') {
+    resolved = {
+      type: 'cosmos',
+      hdPath: userOverride.hdPath ?? DEFAULT_COSMOS_HD_PATH,
+      pkTypeUrl: userOverride.pkTypeUrl,
+    }
+  } else {
+    if (strict && userOverride.hdPath === undefined) {
+      throw new Error(
+        `derivation: "hdPath" is required when switching to derivation type "${targetType}".`,
+      )
+    }
+    resolved = {
+      type: targetType,
+      hdPath: userOverride.hdPath ?? '',
+      pkTypeUrl: userOverride.pkTypeUrl,
     }
   }
 
-  return {
-    type: 'cosmos',
-    hdPath: userOverride.hdPath ?? (base.type === 'cosmos' ? base.hdPath : DEFAULT_COSMOS_HD_PATH),
-  }
+  if (strict) validateDerivation(resolved)
+  return cloneDerivation(resolved)
 }
 
 /**
@@ -216,6 +256,7 @@ function buildChainFactory<
 
     const beforeGentx: GenesisHook[] = []
     const afterGentx: GenesisHook[] = []
+    const postUserGenesis: GenesisHook[] = []
     const configTomlEntries: TomlPatchEntry[] = []
     const appTomlEntries: TomlPatchEntry[] = []
     const startArgEntries: (string[] | ((context: RuntimeContext) => string[]))[] = []
@@ -236,7 +277,7 @@ function buildChainFactory<
 
     let finalizedContext: ChainContext | undefined
 
-    const resolveContext = (): ChainContext => {
+    const resolveContext = (derivationOverride?: AccountDerivation): ChainContext => {
       const decimals = overrideState.decimals ?? defaultsState.decimals ?? 6
       const scaled = defaultValidatorAmounts(decimals)
       const chainId = overrideState.chainId ?? params.chainId ?? defaultsState.chainId ?? 'starskiff-1'
@@ -258,6 +299,14 @@ function buildChainFactory<
         overrideState.validatorStake ?? params.validatorStake ?? defaultsState.validatorStake ?? scaled.stake
       const minimumGasPrices =
         overrideState.minimumGasPrices ?? params.minimumGasPrices ?? defaultsState.minimumGasPrices
+      const derivation = derivationOverride
+        ? Object.freeze(cloneDerivation(derivationOverride))
+        : resolveDerivation(
+            defaultsState.derivation,
+            params.derivation,
+            overrideState.derivation,
+            { strict: false },
+          )
 
       return {
         name: baseOptions.name,
@@ -271,6 +320,7 @@ function buildChainFactory<
         currencyName: overrideState.currencyName ?? defaultsState.currencyName,
         prefix,
         decimals,
+        derivation,
         validatorBalance,
         validatorStake,
         minimumGasPrices,
@@ -311,8 +361,12 @@ function buildChainFactory<
       beforeGentx(hook) {
         beforeGentx.push(hook)
       },
-      afterGentx(hook) {
-        afterGentx.push(hook)
+      afterGentx(hook, opts) {
+        if (opts?.afterUserPatch) {
+          postUserGenesis.push(hook)
+        } else {
+          afterGentx.push(hook)
+        }
       },
       configToml(patch, opts) {
         configTomlEntries.push({ patch, optional: opts?.optional ?? false })
@@ -360,12 +414,18 @@ function buildChainFactory<
       }
     }
 
-    // User-level patches ALWAYS run last across every chain and extension.
-    if (params.patch?.genesis) afterGentx.push(params.patch.genesis)
+    // User-level patches ALWAYS run last across every chain and extension,
+    // except explicit `afterUserPatch` normalizers (e.g. xrplevm initial_height).
+    const userGenesisPatch: GenesisPatch | undefined = params.patch?.genesis
     if (params.patch?.configToml) configTomlEntries.push({ patch: params.patch.configToml, optional: false })
     if (params.patch?.appToml) appTomlEntries.push({ patch: params.patch.appToml, optional: false })
 
-    const finalContext = Object.freeze(resolveContext())
+    const derivation = resolveDerivation(
+      defaultsState.derivation,
+      params.derivation,
+      overrideState.derivation,
+    )
+    const finalContext = Object.freeze(resolveContext(derivation))
     finalizedContext = finalContext
     for (const check of validatorsChecks) check(finalContext)
 
@@ -381,23 +441,19 @@ function buildChainFactory<
       }
     }
 
-    const derivation = resolveDerivation(
-      defaultsState.derivation,
-      params.derivation,
-      overrideState.derivation,
-    )
-
     return createCosmosBootstrap({
       host,
       context: finalContext,
       accounts: params.accounts ?? [],
       extraValidators: params.extraValidators ?? 0,
       genesisCommand,
-      derivation,
+      derivation: cloneDerivation(derivation),
       portSpecs,
       livePorts,
       beforeGentx,
       afterGentx,
+      userGenesisPatch,
+      postUserGenesis,
       configTomlEntries,
       appTomlEntries,
       startArgEntries,

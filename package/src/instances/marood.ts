@@ -165,8 +165,9 @@ export type PatchMaroodGenesisOptions = {
 
 /**
  * marood's genesis patch, extracted for unit testing. Installs the supplied
- * fresh Privacy V4 genesis and seeds EVM denom/metadata, preinstalls, and
- * okrw/pcl/eas/agent module params.
+ * fresh Privacy V4 genesis and seeds maroo-specific preinstalls and
+ * okrw/pcl/eas/agent module params. Shared denom and bank metadata patching is
+ * handled by `patchDenom` and `Evm.cosmos`.
  */
 export function patchMaroodGenesis(genesis: Cosmos.Genesis, opts: PatchMaroodGenesisOptions): Cosmos.Genesis {
   const { preset, preinstalls, privacyGenesis, policyAdmin, minterAddress, entrypoints } = opts
@@ -186,37 +187,9 @@ export function patchMaroodGenesis(genesis: Cosmos.Genesis, opts: PatchMaroodGen
   }
   genesis.app_state.privacy = privacy
 
-  const gov = genesis.app_state.gov
-  if (gov?.params?.min_deposit?.[0]) gov.params.min_deposit[0].denom = feeDenom
-  if (gov?.params?.expedited_min_deposit?.[0]) {
-    gov.params.expedited_min_deposit[0].denom = feeDenom
-  }
-
   const evm = genesis.app_state.evm
   if (evm?.params) {
-    evm.params.evm_denom = feeDenom
-    if (evm.params.extended_denom_options) {
-      evm.params.extended_denom_options.extended_denom = feeDenom
-    }
     evm.preinstalls = [...preinstalls]
-  }
-
-  if (genesis.app_state.bank) {
-    genesis.app_state.bank.denom_metadata = [
-      {
-        description: 'The native token for marood.',
-        denom_units: [
-          { denom: feeDenom, exponent: 0, aliases: [] },
-          { denom: preset.displayDenom, exponent: 18, aliases: [] },
-        ],
-        base: feeDenom,
-        display: preset.displayDenom,
-        name: preset.currencyName,
-        symbol: preset.symbol,
-        uri: '',
-        uri_hash: '',
-      },
-    ]
   }
 
   const okrw = genesis.app_state.okrw
@@ -320,7 +293,6 @@ export const marood = Cosmos.define({
     Evm.cosmos({
       precompiles: MAROO_DEFAULT_PRECOMPILES,
       allowChainIdOverride: false,
-      seedDenomMetadata: false,
       chainId: ({ feeDenom }) =>
         feeDenom === MAROO_NETWORKS.mainnet.feeDenom
           ? MAROO_NETWORKS.mainnet.evmChainId

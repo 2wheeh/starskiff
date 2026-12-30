@@ -3,12 +3,14 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parse } from 'smol-toml'
-import { Cosmos, Evm } from '../src/index.js'
+import { Cosmos, Evm, Instance } from '../src/index.js'
 import {
   applyGenesisPatch,
   defaultValidatorAmounts,
   patchDenom,
 } from '../src/cosmos/genesis.js'
+import { generateHermesConfig } from '../src/instances/hermes.js'
+import { marooFixtures } from './fixtures/maroo/index.js'
 
 describe('cosmos genesis & decimals helpers', () => {
   it('scales default validator balance and stake cleanly for 6, 9, and 18 decimals', () => {
@@ -45,6 +47,27 @@ describe('cosmos genesis & decimals helpers', () => {
     expect(genesis.app_state.staking?.params?.bond_denom).toBe('atmaroo')
     expect(genesis.app_state.mint?.params?.mint_denom).toBe('atmaroo')
     expect(genesis.app_state.crisis?.constant_fee?.denom).toBe('atokrw')
+    expect(genesis.app_state.gov?.params?.min_deposit?.[0].denom).toBe('atokrw')
+    expect(genesis.app_state.gov?.params?.expedited_min_deposit?.[0].denom).toBe('atokrw')
+  })
+
+  it('patches both legacy deposit_params and modern params min_deposit when both are present', () => {
+    const genesis: Cosmos.Genesis = {
+      app_state: {
+        gov: {
+          deposit_params: {
+            min_deposit: [{ denom: 'stake', amount: '100' }],
+          },
+          params: {
+            min_deposit: [{ denom: 'stake', amount: '100' }],
+            expedited_min_deposit: [{ denom: 'stake', amount: '500' }],
+          },
+        },
+      },
+    }
+
+    patchDenom(genesis, 'atmaroo', 'atokrw')
+    expect(genesis.app_state.gov?.deposit_params?.min_deposit?.[0].denom).toBe('atokrw')
     expect(genesis.app_state.gov?.params?.min_deposit?.[0].denom).toBe('atokrw')
     expect(genesis.app_state.gov?.params?.expedited_min_deposit?.[0].denom).toBe('atokrw')
   })
@@ -105,10 +128,19 @@ describe('Cosmos.define + Evm.cosmos bootstrap integration (fake binary)', () =>
     for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true })
   })
 
-  function createFakeChainBinary(stateOutPath: string): string {
+  function createFakeChainBinary(stateOutPath: string, initialGenesis?: Record<string, unknown>): string {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'starskiff-fake-bin-'))
     tempDirs.push(dir)
     const scriptPath = path.join(dir, 'fakechaind')
+    const genesisJson = JSON.stringify(initialGenesis ?? {
+      initial_height: 1,
+      app_state: {
+        staking: { params: { bond_denom: 'stake' } },
+        gov: { params: { voting_period: '172800s', min_deposit: [{ denom: 'stake', amount: '10' }] } },
+        bank: { denom_metadata: [] },
+        evm: { params: { evm_denom: 'aatom', active_static_precompiles: [] } },
+      },
+    }, null, 2)
     const script = `#!/usr/bin/env node
 const fs = require('node:fs');
 const http = require('node:http');
@@ -122,15 +154,7 @@ const cmd = args[0];
 
 if (cmd === 'init') {
   fs.mkdirSync(configDir, { recursive: true });
-  fs.writeFileSync(path.join(configDir, 'genesis.json'), JSON.stringify({
-    initial_height: 1,
-    app_state: {
-      staking: { params: { bond_denom: 'stake' } },
-      gov: { params: { voting_period: '172800s', min_deposit: [{ denom: 'stake', amount: '10' }] } },
-      bank: { denom_metadata: [] },
-      evm: { params: { evm_denom: 'aatom', active_static_precompiles: [] } },
-    },
-  }, null, 2));
+  fs.writeFileSync(path.join(configDir, 'genesis.json'), ${JSON.stringify(genesisJson)});
   fs.writeFileSync(path.join(configDir, 'config.toml'), [
     '[rpc]',
     'laddr = "tcp://127.0.0.1:26657"',
@@ -178,22 +202,28 @@ if (cmd === 'start') {
   }, null, 2));
 
   const rpcPort = Number(configToml.match(/\\[rpc\\][\\s\\S]*?laddr = "tcp:\\/\\/0\\.0\\.0\\.0:(\\d+)"/)[1]);
-  const evmPort = Number(appToml.match(/\\[json-rpc\\][\\s\\S]*?address = "0\\.0\\.0\\.0:(\\d+)"/)[1]);
+  const evmMatch = appToml.match(/\\[json-rpc\\][\\s\\S]*?address = "0\\.0\\.0\\.0:(\\d+)"/);
+  const evmPort = evmMatch ? Number(evmMatch[1]) : undefined;
 
   const rpcServer = http.createServer((_req, res) => {
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify({ result: { sync_info: { latest_block_height: '1' } } }));
   });
-  const evmServer = http.createServer((_req, res) => {
-    res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result: '0x1' }));
-  });
+  const evmServer = evmPort
+    ? http.createServer((_req, res) => {
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result: '0x1' }));
+      })
+    : undefined;
 
   rpcServer.listen(rpcPort, '127.0.0.1');
-  evmServer.listen(evmPort, '127.0.0.1');
+  if (evmServer && evmPort) evmServer.listen(evmPort, '127.0.0.1');
 
   const shutdown = () => {
-    rpcServer.close(() => evmServer.close(() => process.exit(0)));
+    rpcServer.close(() => {
+      if (evmServer) evmServer.close(() => process.exit(0));
+      else process.exit(0);
+    });
   };
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
@@ -307,6 +337,225 @@ process.exit(0);
     expect(instance.port).toBe(0)
     expect(instance.evmPort).toBe(0)
   })
+
+  it('runs afterUserPatch normalizers after user patch.genesis while letting user patch override regular afterGentx', async () => {
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'starskiff-post-user-'))
+    tempDirs.push(outDir)
+    const stateOutPath = path.join(outDir, 'captured.json')
+    const fakeBinary = createFakeChainBinary(stateOutPath)
+
+    const chain = Cosmos.define({
+      name: 'post-user-chain',
+      binary: fakeBinary,
+      genesis: {
+        afterGentx(genesis) {
+          genesis.app_state.gov!.params!.voting_period = '999s'
+        },
+      },
+    }).extend(
+      Cosmos.extension(({ plan }) => {
+        plan.afterGentx(
+          (genesis) => {
+            genesis.initial_height = String(genesis.initial_height ?? '1')
+          },
+          { afterUserPatch: true },
+        )
+      }),
+    )
+
+    const instance = chain({
+      binary: fakeBinary,
+      patch: {
+        genesis: {
+          initial_height: 5,
+          app_state: { gov: { params: { voting_period: '3s' } } },
+        },
+      },
+    })
+
+    await instance.start()
+    try {
+      const captured = JSON.parse(fs.readFileSync(stateOutPath, 'utf8')) as {
+        genesis: Cosmos.Genesis
+      }
+      expect(captured.genesis.initial_height).toBe('5')
+      expect(captured.genesis.app_state.gov?.params?.voting_period).toBe('3s')
+    } finally {
+      await instance.stop()
+    }
+  })
+
+  it.each([
+    {
+      label: 'declarative object',
+      genesisPatch: { initial_height: 5 } as Cosmos.GenesisPatch,
+      expected: '5',
+    },
+    {
+      label: 'mutating void callback',
+      genesisPatch: ((genesis) => {
+        genesis.initial_height = 7
+      }) as Cosmos.GenesisPatch,
+      expected: '7',
+    },
+    {
+      label: 'replacement-returning callback',
+      genesisPatch: ((genesis) => ({
+        ...genesis,
+        initial_height: 9,
+      })) as Cosmos.GenesisPatch,
+      expected: '9',
+    },
+  ])(
+    'normalizes Instance.xrplevm initial_height to string after $label patch.genesis',
+    async ({ genesisPatch, expected }) => {
+      const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'starskiff-xrplevm-height-'))
+      tempDirs.push(outDir)
+      const stateOutPath = path.join(outDir, 'captured.json')
+      const fakeBinary = createFakeChainBinary(stateOutPath)
+
+      const instance = Instance.xrplevm({
+        binary: fakeBinary,
+        patch: { genesis: genesisPatch },
+      })
+
+      await instance.start()
+      try {
+        const captured = JSON.parse(fs.readFileSync(stateOutPath, 'utf8')) as {
+          genesis: Cosmos.Genesis
+        }
+        expect(captured.genesis.initial_height).toBe(expected)
+      } finally {
+        await instance.stop()
+      }
+    },
+  )
+
+  it.each([
+    ['--evm.evm-chain-id=2'],
+    ['--evm.evm-chain-id', '2'],
+  ])(
+    'rejects callback startArgs supplying --evm.evm-chain-id on defaultChainId chains: %j',
+    async (...args) => {
+      const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'starskiff-cb-flag-'))
+      tempDirs.push(outDir)
+      const stateOutPath = path.join(outDir, 'captured.json')
+      const fakeBinary = createFakeChainBinary(stateOutPath)
+
+      const chain = Instance.xplad.extend(
+        Cosmos.extension({
+          startArgs: () => args,
+        }),
+      )
+
+      const instance = chain({ binary: fakeBinary })
+      await expect(instance.start()).rejects.toThrow(
+        /--evm\.evm-chain-id cannot be passed in startArgs when defaultChainId \(37\) is configured/,
+      )
+      expect(instance.status).toBe('idle')
+    },
+  )
+
+  it('rejects callback startArgs supplying --evm.evm-chain-id when overrides are disabled', async () => {
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'starskiff-cb-disabled-'))
+    tempDirs.push(outDir)
+    const stateOutPath = path.join(outDir, 'captured.json')
+    const fakeBinary = createFakeChainBinary(stateOutPath)
+
+    const chain = Cosmos.define({
+      name: 'disabled-override-evm',
+      binary: fakeBinary,
+      startArgs: () => ['--evm.evm-chain-id', '2'],
+    }).extend(Evm.cosmos({ defaultChainId: 42, allowChainIdOverride: false }))
+
+    const instance = chain({ binary: fakeBinary })
+    await expect(instance.start()).rejects.toThrow(/EVM chain ID overrides are disabled/)
+    expect(instance.status).toBe('idle')
+  })
+
+  it('rejects raw --evm.evm-chain-id when allowChainIdOverride is false even without a configured chain ID', async () => {
+    const chain = Cosmos.define({
+      name: 'disabled-override-no-id',
+      binary: 'testd',
+      defaultImage: 'registry/testd:v1',
+      startArgs: ['--evm.evm-chain-id', '2'],
+    }).extend(Evm.cosmos({ allowChainIdOverride: false }))
+
+    expect(() => chain()).toThrow(/EVM chain ID overrides are disabled/)
+  })
+
+  it('composes marood genesis across patchDenom, marooDomainExtension, and Evm.cosmos', async () => {
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'starskiff-marood-e2e-'))
+    tempDirs.push(outDir)
+    const stateOutPath = path.join(outDir, 'captured.json')
+    const fakeBinary = createFakeChainBinary(stateOutPath, {
+      initial_height: '1',
+      app_state: {
+        staking: { params: { bond_denom: 'stake' } },
+        gov: {
+          params: {
+            min_deposit: [{ denom: 'stake', amount: '100' }],
+            expedited_min_deposit: [{ denom: 'stake', amount: '500' }],
+          },
+        },
+        bank: { denom_metadata: [] },
+        evm: {
+          params: {
+            evm_denom: 'aatom',
+            extended_denom_options: { extended_denom: 'aatom' },
+            active_static_precompiles: [],
+          },
+          preinstalls: [],
+        },
+        okrw: { params: { mint_denom: 'aokrw', minter_address: '' } },
+        pcl: { params: { policy_admin: '', entrypoints: [] } },
+        eas: { params: { schema_registry_contract: '', eas_contract: '', indexer_contract: '' } },
+        agent: { params: { identity_registry_address: '', reputation_registry_address: '' } },
+      },
+    })
+
+    const instance = Instance.marood({
+      binary: fakeBinary,
+      privacyGenesis: marooFixtures.testnetGenesis,
+    })
+
+    await instance.start()
+    try {
+      const captured = JSON.parse(fs.readFileSync(stateOutPath, 'utf8')) as {
+        genesis: Cosmos.Genesis
+      }
+      const appState = captured.genesis.app_state
+      expect(appState.staking?.params?.bond_denom).toBe('atmaroo')
+      expect(appState.gov?.params?.min_deposit?.[0]?.denom).toBe('atokrw')
+      expect(appState.gov?.params?.expedited_min_deposit?.[0]?.denom).toBe('atokrw')
+      expect(appState.evm?.params.evm_denom).toBe('atokrw')
+      expect(appState.evm?.params.extended_denom_options.extended_denom).toBe('atokrw')
+      expect(appState.evm?.params.active_static_precompiles.length).toBe(
+        Instance.marood.defaultPrecompiles.length,
+      )
+      expect(appState.evm?.preinstalls.length).toBe(Instance.marood.preinstalls.length)
+      expect(appState.bank?.denom_metadata?.[0]).toEqual({
+        description: 'The native token for marood.',
+        denom_units: [
+          { denom: 'atokrw', exponent: 0, aliases: [] },
+          { denom: 'tokrw', exponent: 18, aliases: [] },
+        ],
+        base: 'atokrw',
+        display: 'tokrw',
+        name: 'Testnet OKRW',
+        symbol: 'tOKRW',
+        uri: '',
+        uri_hash: '',
+      })
+      expect(appState.privacy).toBeDefined()
+      expect(appState.okrw?.params.mint_denom).toBe('atokrw')
+      expect(appState.pcl?.params.entrypoints).toEqual([...Instance.marood.defaultPclEntrypoints])
+      expect(appState.eas?.params.eas_contract).toBeTruthy()
+      expect(appState.agent?.params.identity_registry_address).toBeTruthy()
+    } finally {
+      await instance.stop()
+    }
+  })
 })
 
 describe('extension composition invariants', () => {
@@ -387,5 +636,127 @@ describe('extension composition invariants', () => {
         defaultImage: 'registry/testd:v1',
       }).withMeta({ extend: 'nope' } as never),
     ).toThrow(/reserved factory property "extend"/)
+  })
+
+  it('handles generic account derivation switching and delegates ethermint validation to Evm', () => {
+    // Switching an ethermint chain back to cosmos resets hdPath and clears pkTypeUrl.
+    const downgraded = Instance.xplad({ derivation: { type: 'cosmos' } })
+    expect(downgraded.derivation).toEqual({
+      type: 'cosmos',
+      hdPath: "m/44'/118'/0'/0/0",
+    })
+    expect('pkTypeUrl' in downgraded.derivation).toBe(false)
+
+    // Clearing pkTypeUrl while staying on ethermint fails in the Evm layer validator.
+    expect(() => Instance.xplad({ derivation: { pkTypeUrl: undefined } })).toThrow(
+      'derivation: "pkTypeUrl" is required when configuring ethermint derivation.',
+    )
+
+    // Switching a standard chain to a custom derivation type requires hdPath.
+    expect(() => Instance.simd({ derivation: { type: 'custom' } })).toThrow(
+      'derivation: "hdPath" is required when switching to derivation type "custom".',
+    )
+
+    const custom = Instance.simd({
+      derivation: {
+        type: 'custom',
+        hdPath: "m/44'/999'/0'/0/0",
+        pkTypeUrl: '/custom.crypto.v1.PubKey',
+      },
+    })
+    expect(custom.derivation).toEqual({
+      type: 'custom',
+      hdPath: "m/44'/999'/0'/0/0",
+      pkTypeUrl: '/custom.crypto.v1.PubKey',
+    })
+  })
+
+  it('exposes user derivation overrides inside extension setup snapshots', () => {
+    let seenDerivation: Cosmos.AccountDerivation | undefined
+    const inspecting = Instance.xplad.extend(
+      Cosmos.extension(({ plan }) => {
+        seenDerivation = plan.context().derivation
+      }),
+    )
+
+    const downgraded = inspecting({ derivation: { type: 'cosmos' } })
+    expect(seenDerivation).toEqual(downgraded.derivation)
+    expect(seenDerivation).toEqual({ type: 'cosmos', hdPath: "m/44'/118'/0'/0/0" })
+
+    const overriddenPk = inspecting({ derivation: { pkTypeUrl: '/custom.PubKey' } })
+    expect(seenDerivation).toEqual(overriddenPk.derivation)
+    expect(seenDerivation).toEqual({
+      type: 'ethermint',
+      hdPath: "m/44'/60'/0'/0/0",
+      pkTypeUrl: '/custom.PubKey',
+    })
+
+    // marooDomainExtension calls plan.context() before Evm.cosmos registers ethermint defaults.
+    const maroodInstance = Instance.marood({
+      binary: 'marood',
+      privacyGenesis: marooFixtures.testnetGenesis,
+      derivation: { type: 'ethermint', pkTypeUrl: '/custom.PubKey' },
+    })
+    expect(maroodInstance.derivation).toEqual({
+      type: 'ethermint',
+      hdPath: "m/44'/60'/0'/0/0",
+      pkTypeUrl: '/custom.PubKey',
+    })
+  })
+
+  it('validates Hermes derivation schemes and emits proto_type only for ethermint', () => {
+    const mockChain = (derivation: Cosmos.AccountDerivation) =>
+      ({
+        chainId: 'test-1',
+        host: 'localhost',
+        port: 26657,
+        grpcPort: 9090,
+        prefix: 'cosmos',
+        feeDenom: 'uatom',
+        derivation,
+      }) as Cosmos.Instance
+
+    const cosmosConfig = parse(
+      generateHermesConfig({
+        chains: [mockChain({ type: 'cosmos', hdPath: "m/44'/118'/0'/0/0", pkTypeUrl: '/ignored.PubKey' })],
+        gasPrice: '0.025',
+        telemetryPort: 3001,
+      }),
+    ) as any
+    expect(cosmosConfig.chains[0].address_type).toEqual({ derivation: 'cosmos' })
+
+    const ethermintConfig = parse(
+      generateHermesConfig({
+        chains: [
+          mockChain({
+            type: 'ethermint',
+            hdPath: "m/44'/60'/0'/0/0",
+            pkTypeUrl: Evm.DEFAULT_COSMOS_EVM_PK_TYPE_URL,
+          }),
+        ],
+        gasPrice: '0.025',
+        telemetryPort: 3001,
+      }),
+    ) as any
+    expect(ethermintConfig.chains[0].address_type).toEqual({
+      derivation: 'ethermint',
+      proto_type: { pk_type: Evm.DEFAULT_COSMOS_EVM_PK_TYPE_URL },
+    })
+
+    expect(() =>
+      generateHermesConfig({
+        chains: [mockChain({ type: 'ethermint', hdPath: "m/44'/60'/0'/0/0" })],
+        gasPrice: '0.025',
+        telemetryPort: 3001,
+      }),
+    ).toThrow(/uses ethermint derivation without pkTypeUrl/)
+
+    expect(() =>
+      generateHermesConfig({
+        chains: [mockChain({ type: 'custom', hdPath: "m/44'/999'/0'/0/0" })],
+        gasPrice: '0.025',
+        telemetryPort: 3001,
+      }),
+    ).toThrow(/unsupported derivation type "custom"/)
   })
 })

@@ -7,6 +7,7 @@ import {
   type InstanceSource,
   type OptionalInstanceSource,
 } from '../src/index.js'
+import type * as RootExports from '../src/index.js'
 import { expectTypeOf } from 'vitest'
 import { marooFixtures } from './fixtures/maroo/index.js'
 
@@ -54,6 +55,13 @@ expectTypeOf(Instance.evmd().evmChainId).toBeNumber()
 
 const xrplevmChain = Instance.xrplevm({ chainId: 'custom-xrplevm', evmChainId: 1440001 })
 expectTypeOf(xrplevmChain.evmChainId).toBeNumber()
+// @ts-expect-error xrplevm instance must not widen to Record<string, unknown>.
+xrplevmChain.evmChianId
+
+// @ts-expect-error PortSet was removed from package root exports.
+type _RemovedPortSet = RootExports.PortSet
+// @ts-expect-error findFreePorts was removed from package root exports.
+type _RemovedFindFreePorts = typeof RootExports.findFreePorts
 
 // marood disallows direct evmChainId overrides (owned by network preset)
 expectTypeOf<'evmChainId' extends keyof Instance.MaroodParameters ? true : false>().toEqualTypeOf<false>()
@@ -154,19 +162,22 @@ customNoImage({ chainId: 'custom-1' })
 // Built-in instances can be extended cleanly while preserving typed metadata
 const projectWasmd = Instance.wasmd.extend(
   Cosmos.extension({
-    patch: {
-      genesis: {
+    genesis: {
+      afterGentx: {
         app_state: {
           staking: { params: { max_validators: 10 } },
           gov: { params: { voting_period: '5s' } },
         },
       },
-      configToml: { 'consensus.timeout_commit': '200ms' },
     },
+    configToml: { 'consensus.timeout_commit': '200ms' },
   }),
 )
 expectTypeOf(projectWasmd().rpcUrl).toBeString()
 expectTypeOf(projectWasmd.defaultImage).toBeString()
+
+// @ts-expect-error DeclarativeExtension uses top-level genesis/configToml/appToml, not patch.
+Cosmos.extension({ patch: { configToml: { 'consensus.timeout_commit': '200ms' } } })
 
 const extendedXpla = Instance.xplad.extend(
   Cosmos.extension({ defaults: { chainId: 'local_999-1' } }),
@@ -181,6 +192,25 @@ expectTypeOf(nullableEvm().evmChainId).toEqualTypeOf<number | undefined>()
 // Extensions cannot shadow reserved lifecycle members
 // @ts-expect-error Extensions cannot override `start`.
 Cosmos.extension(() => ({ async start() {} }))
+
+// Unparameterized void extensions must not widen the instance type
+const voidExt = Instance.simd.extend(Cosmos.extension(({ plan }) => { plan.defaults({}) }))
+// @ts-expect-error Void extension must not introduce an index signature.
+voidExt().nonExistentProp
+
+// Concrete return objects still infer precisely
+const typedExt = Instance.simd.extend(Cosmos.extension(() => ({ customProp: 42 })))
+expectTypeOf(typedExt().customProp).toBeNumber()
+
+// Explicitly typed string-indexed extensions keep their declared properties
+type IndexedMetrics = {
+  [key: string]: unknown
+  requestCount: number
+}
+const indexedExt = Instance.simd.extend(
+  Cosmos.extension<{}, IndexedMetrics>(() => ({ requestCount: 1 })),
+)
+expectTypeOf(indexedExt().requestCount).toBeNumber()
 
 // Extension with required ExtraInstance must return it
 // @ts-expect-error Missing required return value for ExtraInstance.

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import * as starskiff from '../dist/index.js'
 import { Instance, Cosmos, Evm } from '../dist/index.js'
 import type { EventTypes } from '../dist/index.js'
 
@@ -31,6 +32,10 @@ describe('smoke test (built output)', () => {
       expect(Evm.cosmos).toBeTypeOf('function')
       expect(Evm.ethermint).toBeTypeOf('function')
       expect(Evm.endpoint).toBeTypeOf('function')
+    })
+
+    it('does not export removed findFreePorts from package root', () => {
+      expect('findFreePorts' in starskiff).toBe(false)
     })
 
     it('attaches chain defaults to their instance factories', () => {
@@ -144,7 +149,7 @@ describe('smoke test (built output)', () => {
       const fastWasmd = Instance.wasmd.extend(
         Cosmos.extension({
           defaults: { chainId: 'fast-wasm-1' },
-          patch: { configToml: { 'consensus.timeout_commit': '300ms' } },
+          configToml: { 'consensus.timeout_commit': '300ms' },
         }),
       )
       const inst = fastWasmd()

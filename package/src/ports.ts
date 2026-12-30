@@ -1,21 +1,8 @@
 import net from 'node:net'
 
-/** Distinct free TCP ports for a Cosmos SDK instance. `evm` is only present when requested. */
-export type PortSet = {
-  rpc: number
-  grpc: number
-  api: number
-  p2p: number
-  grpcWeb: number
-  pprof: number
-  evm?: number
-}
-
-const PORT_KEYS = ['rpc', 'grpc', 'api', 'p2p', 'grpcWeb', 'pprof'] as const
-
 /**
- * In-process active port reservations so concurrent `start()` calls and
- * `findFreePorts()` never assign the same port while an instance is active.
+ * In-process active port reservations so concurrent `start()` calls never
+ * assign the same port while an instance is active.
  */
 const reservedPorts = new Set<number>()
 
@@ -130,20 +117,4 @@ export async function allocatePorts(
       for (const port of acquired) reservedPorts.delete(port)
     },
   }
-}
-
-/**
- * Finds a set of distinct free TCP ports for launching a Cosmos SDK instance,
- * avoiding ports currently reserved by active instances in this process.
- *
- * @param opts.evm - Also grab an `evm` port for EVM-enabled chains (e.g. xplad, evmd).
- */
-export async function findFreePorts(opts?: { evm?: boolean }): Promise<PortSet> {
-  const keys = opts?.evm ? [...PORT_KEYS, 'evm' as const] : PORT_KEYS
-  const specs: Record<string, undefined> = {}
-  for (const key of keys) specs[key] = undefined
-
-  const allocation = await allocatePorts(specs)
-  allocation.release()
-  return allocation.ports as unknown as PortSet
 }

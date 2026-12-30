@@ -16,6 +16,18 @@ export const XRPLEVM_DEFAULT_PRECOMPILES: readonly string[] = [
   '0x0000000000000000000000000000000000000805', // Gov
 ]
 
+const encodeInitialHeight = Cosmos.extension<{}>(({ plan }) => {
+  // exrpd reads genesis through CometBFT's GenesisDoc parser, which requires
+  // int64 fields to be string-encoded. SDK commands and numeric user patches
+  // can leave `initial_height` as a JSON number, so re-encode it last.
+  plan.afterGentx(
+    (genesis) => {
+      genesis.initial_height = String(genesis.initial_height ?? '1')
+    },
+    { afterUserPatch: true },
+  )
+})
+
 /**
  * Defines an xrplevm (XRPL EVM sidechain) instance — cosmos/evm, 18-decimal `axrp`,
  * `ethm` prefix, mainnet-matching `eth_chainId` 1440000.
@@ -30,14 +42,6 @@ export const xrplevm = Cosmos.define({
     prefix: 'ethm',
     decimals: 18,
   },
-  genesis: {
-    // exrpd reads genesis through CometBFT's GenesisDoc parser, which requires
-    // int64 fields to be string-encoded. SDK commands rewrite `initial_height`
-    // back to a JSON number, so re-encode it after `collect-gentxs`.
-    afterGentx(genesis) {
-      genesis.initial_height = String(genesis.initial_height ?? '1')
-    },
-  },
 })
   .extend(
     Evm.cosmos({
@@ -45,6 +49,7 @@ export const xrplevm = Cosmos.define({
       chainId: ({ chainId }) => Number((chainId.match(/_(\d+)-/) ?? [])[1] ?? 1440000),
     }),
   )
+  .extend(encodeInitialHeight)
   .withMeta({ defaultPrecompiles: XRPLEVM_DEFAULT_PRECOMPILES })
 
 export type XrplevmParameters = NonNullable<Parameters<typeof xrplevm>[0]>

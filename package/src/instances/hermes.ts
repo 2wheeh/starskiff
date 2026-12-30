@@ -475,31 +475,45 @@ export function generateHermesConfig(opts: {
     },
     rest: { enabled: false, host: '127.0.0.1', port: 3000 },
     telemetry: { enabled: false, host: '127.0.0.1', port: opts.telemetryPort },
-    chains: opts.chains.map((chain) => ({
-      id: chain.chainId,
-      type: 'CosmosSdk',
-      rpc_addr: `http://${chain.host}:${chain.port}`,
-      grpc_addr: `http://${chain.host}:${chain.grpcPort}`,
-      event_source: { mode: 'push', url: `ws://${chain.host}:${chain.port}/websocket`, batch_delay: '500ms' },
-      account_prefix: chain.prefix,
-      key_name: 'relayer',
-      store_prefix: 'ibc',
-      default_gas: 1000000,
-      max_gas: 10000000,
-      gas_price: { price, denom: chain.feeDenom },
-      gas_multiplier: 1.2,
-      max_msg_num: 30,
-      max_tx_size: 180000,
-      clock_drift: '5s',
-      max_block_time: '10s',
-      trusting_period: '14days',
-      memo_prefix: '',
-      sequential_batch_tx: false,
-      trust_threshold: { numerator: '1', denominator: '3' },
-      address_type:
-        chain.derivation.type === 'ethermint'
-          ? { derivation: 'ethermint', proto_type: { pk_type: chain.derivation.pkTypeUrl } }
-          : { derivation: chain.derivation.type },
-    })),
+    chains: opts.chains.map((chain) => {
+      const { type: derivation, pkTypeUrl } = chain.derivation;
+      if (derivation !== 'cosmos' && derivation !== 'ethermint') {
+        throw new Error(
+          `hermes: unsupported derivation type "${derivation}" for chain "${chain.chainId}"; Hermes only supports "cosmos" and "ethermint".`,
+        );
+      }
+      if (derivation === 'ethermint' && (typeof pkTypeUrl !== 'string' || pkTypeUrl.trim() === '')) {
+        throw new Error(
+          `hermes: chain "${chain.chainId}" uses ethermint derivation without pkTypeUrl.`,
+        );
+      }
+
+      return {
+        id: chain.chainId,
+        type: 'CosmosSdk',
+        rpc_addr: `http://${chain.host}:${chain.port}`,
+        grpc_addr: `http://${chain.host}:${chain.grpcPort}`,
+        event_source: { mode: 'push', url: `ws://${chain.host}:${chain.port}/websocket`, batch_delay: '500ms' },
+        account_prefix: chain.prefix,
+        key_name: 'relayer',
+        store_prefix: 'ibc',
+        default_gas: 1000000,
+        max_gas: 10000000,
+        gas_price: { price, denom: chain.feeDenom },
+        gas_multiplier: 1.2,
+        max_msg_num: 30,
+        max_tx_size: 180000,
+        clock_drift: '5s',
+        max_block_time: '10s',
+        trusting_period: '14days',
+        memo_prefix: '',
+        sequential_batch_tx: false,
+        trust_threshold: { numerator: '1', denominator: '3' },
+        address_type:
+          derivation === 'ethermint'
+            ? { derivation: 'ethermint', proto_type: { pk_type: pkTypeUrl } }
+            : { derivation: 'cosmos' },
+      };
+    }),
   });
 }
