@@ -6,8 +6,8 @@ import { Instance } from '../src/index.js'
 
 /**
  * Boots dedicated marood instances (no shared global-setup) and verifies the
- * network presets: `testnet` against viem's `marooTestnet` chain definition
- * (chain id, native currency, multicall3 preinstall) including a signed EVM
+ * network presets: `testnet` (`maroo-testnet-2` / EVM 4100101, native currency,
+ * multicall3 preinstall) including a signed EVM
  * transfer, Privacy runtime, PCL ownership, and canonical AA bytecode.
  * Startup uses local genesis and verifier artifacts supplied through environment variables.
  * MAROO_IMAGE selects Docker; MAROO_BINARY selects the host binary.
@@ -42,8 +42,10 @@ const bob = mnemonicToAccount(TEST_MNEMONIC, { addressIndex: 1 })
 // alice = 0x9858EfFD232B4033E47d90003D41EC34EcaEda94 → bech32(maroo, …)
 const aliceBech32 = 'maroo1npvwllfr9dqr8erajqqr6s0vxnk2ak55fg67c4'
 
-describe.skipIf(!hasSource || !process.env.MAROO_PRIVACY_GENESIS)('marood testnet preset (viem marooTestnet)', () => {
-  const { bondDenom, feeDenom } = Instance.marood.networks.testnet
+describe.skipIf(!hasSource || !process.env.MAROO_PRIVACY_GENESIS)('marood testnet preset (maroo-testnet-2 / 4100101)', () => {
+  const { chainId, evmChainId, bondDenom, feeDenom } = Instance.marood.networks.testnet
+  // Override viem's marooTestnet chain id until upstream viem reflects the reset (450815 -> 4100101).
+  const marooTestnetV13 = { ...marooTestnet, id: evmChainId } as const
 
   let instance: ReturnType<typeof Instance.marood>
   let publicClient: ReturnType<typeof createPublicClient>
@@ -68,8 +70,8 @@ describe.skipIf(!hasSource || !process.env.MAROO_PRIVACY_GENESIS)('marood testne
     await instance.start()
 
     const transport = http(instance.evmUrl)
-    publicClient = createPublicClient({ chain: marooTestnet, transport })
-    walletClient = createWalletClient({ chain: marooTestnet, transport, account: alice })
+    publicClient = createPublicClient({ chain: marooTestnetV13, transport })
+    walletClient = createWalletClient({ chain: marooTestnetV13, transport, account: alice })
   }, 120_000)
 
   afterAll(async () => {
@@ -82,12 +84,12 @@ describe.skipIf(!hasSource || !process.env.MAROO_PRIVACY_GENESIS)('marood testne
     const data = (await res.json()) as {
       result: { node_info: { network: string }; sync_info: { latest_block_height: string } }
     }
-    expect(data.result.node_info.network).toBe(`maroo_${marooTestnet.id}-1`)
+    expect(data.result.node_info.network).toBe(chainId)
     expect(Number(data.result.sync_info.latest_block_height)).toBeGreaterThan(0)
   })
 
-  it('reports the marooTestnet EVM chain id (450815)', async () => {
-    expect(await publicClient.getChainId()).toBe(marooTestnet.id)
+  it('reports the maroo testnet EVM chain id (4100101)', async () => {
+    expect(await publicClient.getChainId()).toBe(evmChainId)
   })
 
   it('funded alice with both denoms (cosmos) and native balance (evm)', async () => {
@@ -104,7 +106,7 @@ describe.skipIf(!hasSource || !process.env.MAROO_PRIVACY_GENESIS)('marood testne
   it('transfers native tOKRW via a signed EVM transaction', async () => {
     const hash = await walletClient.sendTransaction({
       account: alice,
-      chain: marooTestnet,
+      chain: marooTestnetV13,
       to: bob.address,
       value: parseEther('1'),
     })
@@ -130,7 +132,7 @@ describe.skipIf(!hasSource || !process.env.MAROO_PRIVACY_GENESIS)('marood testne
 
   it('initializes the Privacy V4 audit runtime through the precompile', async () => {
     const schedule = await publicClient.readContract({
-      address: '0x100000000000000000000000000000000000000b',
+      address: '0x0410000000000000000000000000000000005000',
       abi: parseAbi([
         'function auditKeySchedule() view returns ((uint64 activeEpoch, uint64 nextActivationHeight, uint64 nextEpoch, bool halted, int64 stateHeight) schedule)',
       ]),
@@ -150,11 +152,34 @@ describe.skipIf(!hasSource || !process.env.MAROO_PRIVACY_GENESIS)('marood testne
     expect(params.policy_admin).toBe(aliceBech32)
     expect(params.entrypoints).toHaveLength(3)
     const policyResponse = await fetch(
-      `${instance.apiUrl}/maroo/pcl/v1/contract_policies/maroo1zqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqt575gw7`,
+      `${instance.apiUrl}/maroo/pcl/v1/contract_policies/maroo1qsgqqqqqqqqqqqqqqqqqqqqqqqqqq5qqswxfqj`,
     )
     expect(policyResponse.ok).toBe(true)
     const policy = await policyResponse.json() as { config: { admin: string } }
     expect(policy.config.admin).toBe(aliceBech32)
+  })
+
+  it('preinstalls EAS contracts at the 0x0410 addresses with wired references', async () => {
+    const schemaRegistry = '0x0410000000000000000000000000000000003001'
+    const eas = '0x0410000000000000000000000000000000003002'
+    const indexer = '0x0410000000000000000000000000000000003003'
+    for (const address of [schemaRegistry, eas, indexer] as const) {
+      expect((await publicClient.getCode({ address }))?.length).toBeGreaterThan(2)
+    }
+
+    const wiredSchemaRegistry = await publicClient.readContract({
+      address: eas,
+      abi: parseAbi(['function getSchemaRegistry() view returns (address)']),
+      functionName: 'getSchemaRegistry',
+    })
+    expect(wiredSchemaRegistry.toLowerCase()).toBe(schemaRegistry)
+
+    const wiredEas = await publicClient.readContract({
+      address: indexer,
+      abi: parseAbi(['function getEAS() view returns (address)']),
+      functionName: 'getEAS',
+    })
+    expect(wiredEas.toLowerCase()).toBe(eas)
   })
 
   it('uses the canonical SenderCreator baked into EntryPoint v0.8', async () => {

@@ -36,7 +36,7 @@ Inspired by [prool](https://github.com/wevm/prool) (test instances for Ethereum)
 | `Instance.mantra()` | image `ghcr.io/mantra-chain/mantrachain` (v8.10.1 digest) | Cosmos SDK + **EVM** (`cosmos/evm`, eth 5888) + CosmWasm | MANTRA testing |
 | `Instance.xrplevm()` | image `peersyst/exrp` (v11.5.0 digest, amd64-only) | Cosmos SDK + **EVM** (`cosmos/evm`, eth 1440000) | XRPL EVM testing |
 | `Instance.evmd()` | image `ghcr.io/2wheeh/starskiff/evmd` (v0.7.3 digest) | Cosmos SDK + **EVM** (`cosmos/evm` reference, eth 262144) | Canonical cosmos-evm precompiles |
-| `Instance.marood()` | **required** — `image` or `binary` (private) | Cosmos SDK + **EVM** (`cosmos/evm`) + maroo v0.12 modules | maroo chain (mainnet 815 / testnet 450815) |
+| `Instance.marood()` | **required** — `image` or `binary` (private) | Cosmos SDK + **EVM** (`cosmos/evm`) + maroo v0.13 modules | maroo chain (mainnet 815 / testnet 4100101) |
 
 For IBC relaying between running chains, import `hermes` from `starskiff/hermes` (runs the host `hermes` binary outside the container runtime).
 
@@ -62,7 +62,7 @@ Any chain instance also accepts a `binary` (local executable) or `image` (custom
 
 See the [CI guide](./../docs/src/pages/docs/guides/ci.mdx) for provisioning binaries on GitHub Actions.
 
-`Instance.marood` targets maroo v0.12 and requires `privacyGenesis` (an absolute host path to a fresh Privacy V4 JSON file). Pass `privacyZkArtifacts: { directory }` (absolute host directory containing a Clairveil v0.6.1 audit-field bundle) when using a node image or binary that does not bundle the artifacts; omit it for self-contained images. See [Chains](./../docs/src/pages/docs/chains.mdx) for an example.
+`Instance.marood` targets maroo v0.13 and requires `privacyGenesis` (an absolute host path to a fresh Privacy V4 JSON file). Pass `privacyZkArtifacts: { directory }` (absolute host directory containing a Clairveil v0.6.1 audit-field bundle) when using a node image or binary that does not bundle the artifacts; omit it for self-contained images. See [Chains](./../docs/src/pages/docs/chains.mdx) for an example.
 
 ## Usage
 
@@ -321,7 +321,7 @@ Chain constants live directly on their factories (and are preserved across `.ext
 
 - `Instance.<chain>.defaultImage` — pinned container image on default-image chains (e.g. `Instance.wasmd.defaultImage`, `Instance.evmd.defaultImage`).
 - `Instance.<chain>.defaultPrecompiles` — default active static precompiles on `xplad`, `xrplevm`, `mantra`, `evmd`, and `marood`.
-- `Instance.marood.networks` — `mainnet` (`815`) and `testnet` (`450815`) preset metadata.
+- `Instance.marood.networks` — `mainnet` (`815`) and `testnet` (`4100101` / `maroo-testnet-2`) preset metadata.
 - `Instance.marood.preinstalls` — default `readonly Evm.Preinstall[]` contracts.
 - `Instance.marood.defaultPclEntrypoints` — default ERC-4337 entrypoint addresses.
 

@@ -507,7 +507,8 @@ process.exit(0);
       const extendedMarood = Instance.marood.extend({
         configToml: { 'consensus.timeout_commit': '200ms' },
       })
-      expect(extendedMarood.networks.testnet.evmChainId).toBe(450815)
+      expect(extendedMarood.networks.testnet.evmChainId).toBe(4100101)
+      expect(extendedMarood.networks.testnet.chainId).toBe('maroo-testnet-2')
 
       expect(() =>
         extendedMarood({
@@ -523,7 +524,8 @@ process.exit(0);
       })
       expect(instance.denom).toBe('atmaroo')
       expect(instance.feeDenom).toBe('atokrw')
-      expect(instance.evmChainId).toBe(450815)
+      expect(instance.evmChainId).toBe(4100101)
+      expect(instance.chainId).toBe('maroo-testnet-2')
 
       await instance.start()
       try {
@@ -536,7 +538,7 @@ process.exit(0);
         const appState = captured.genesis.app_state
         expect(captured.env.MAROO_PRIVACY_GENESIS).toBeNull()
         expect(captured.args).toContain('--evm.evm-chain-id')
-        expect(captured.args).toContain('450815')
+        expect(captured.args).toContain('4100101')
         expect(appState.staking?.params?.bond_denom).toBe('atmaroo')
         expect(appState.gov?.params?.min_deposit?.[0]?.denom).toBe('atokrw')
         expect(appState.gov?.params?.expedited_min_deposit?.[0]?.denom).toBe('atokrw')
