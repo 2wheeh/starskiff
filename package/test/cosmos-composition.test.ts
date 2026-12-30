@@ -820,6 +820,191 @@ describe('extension composition invariants', () => {
         meta: { extend: 'nope' } as never,
       }),
     ).toThrow(/reserved factory property "extend"/)
+
+    expect(() =>
+      Cosmos.define({
+        name: 'x',
+        binary: 'x',
+        defaultImage: 'a:1',
+        meta: { defaultImage: 'b:2' } as any,
+      }),
+    ).toThrow(/reserved factory property "defaultImage"/)
+
+    expect(() =>
+      Cosmos.define({
+        name: 'y',
+        binary: 'y',
+        meta: { defaultImage: 'b:2' } as any,
+      }),
+    ).toThrow(/reserved factory property "defaultImage"/)
+
+    let metaReads = 0
+    expect(() =>
+      Cosmos.define({
+        name: 'meta-getter',
+        binary: 'testd',
+        get meta() {
+          metaReads++
+          return metaReads === 1 ? { safe: true } : ({ defaultImage: 'evil:1' } as any)
+        },
+      }),
+    ).not.toThrow()
+    expect(metaReads).toBe(1)
+
+    const mutatingMeta: Record<string, unknown> = { tag: 'v1' }
+    const fromMutatingGetter = Cosmos.define({
+      name: 'meta-snapshot',
+      binary: 'testd',
+      get defaultImage() {
+        mutatingMeta.defaultImage = 'b:2'
+        return 'a:1' as const
+      },
+      meta: mutatingMeta,
+    })
+    expect(fromMutatingGetter.defaultImage).toBe('a:1')
+
+    const parsedProtoMeta = JSON.parse('{"__proto__":{"defaultImage":"b:2"}}')
+    expect(() =>
+      Cosmos.define({
+        name: 'meta-proto',
+        binary: 'testd',
+        meta: parsedProtoMeta,
+      }),
+    ).toThrow(/reserved factory property "__proto__"/)
+
+    let validateCalled = false
+    class ClassChainOptions {
+      name = 'class-chain'
+      binary = 'testd'
+      defaultImage = 'registry/testd:v1'
+      get defaults() {
+        return { chainId: 'class-1' }
+      }
+      validate() {
+        validateCalled = true
+      }
+    }
+    const classChain = Cosmos.define(new ClassChainOptions())()
+    expect(classChain.chainId).toBe('class-1')
+    expect(validateCalled).toBe(true)
+
+    const parsedOptions = JSON.parse(
+      '{"name":"json-proto","binary":"testd","__proto__":{"defaultImage":"evil:1"}}',
+    )
+    const jsonChain = Cosmos.define(parsedOptions)
+    expect(jsonChain.defaultImage).toBeUndefined()
+    expect(() => (jsonChain as any)()).toThrow(/no default image/)
+  })
+
+  it('rejects duplicate extension instance properties at runtime', () => {
+    expect(() => Instance.evmd.extend(Evm.endpoint() as any)()).toThrow(/duplicate port "evm"/)
+
+    const dupProps = Cosmos.define({
+      name: 'dup-props',
+      binary: 'testd',
+      defaultImage: 'registry/testd:v1',
+    })
+      .extend(Cosmos.extension(() => ({ customProp: 1 })))
+      .extend(Cosmos.extension(() => ({ customProp: 1 })) as any)
+
+    expect(() => dupProps()).toThrow(/duplicate instance property "customProp"/)
+
+    const makeProtoProp = () => {
+      const obj = {}
+      Object.defineProperty(obj, '__proto__', { value: 1, enumerable: true })
+      return obj
+    }
+    const dupProto = Cosmos.define({
+      name: 'dup-proto',
+      binary: 'testd',
+      defaultImage: 'registry/testd:v1',
+    })
+      .extend(Cosmos.extension(makeProtoProp))
+      .extend(Cosmos.extension(makeProtoProp) as any)
+
+    expect(() => dupProto()).toThrow(/duplicate instance property "__proto__"/)
+  })
+
+  it('validates extension port names and rejects duplicates without overriding caller ports', () => {
+    const rpcCollision = Instance.simd.extend(
+      Cosmos.extension(({ plan }) => {
+        plan.addPort('rpc', 4444)
+      }),
+    )
+    expect(() => rpcCollision({ ports: { rpc: 26657 } })).toThrow(/duplicate port "rpc"/)
+
+    let caughtError: unknown
+    const rpcCollisionCaught = Instance.simd.extend(
+      Cosmos.extension(({ plan }) => {
+        try {
+          plan.addPort('rpc', 4444)
+        } catch (err) {
+          caughtError = err
+        }
+      }),
+    )
+    const instance = rpcCollisionCaught({ ports: { rpc: 26657 } })
+    expect(caughtError).toBeInstanceOf(Error)
+    expect((caughtError as Error).message).toMatch(/duplicate port "rpc"/)
+    expect(instance.port).toBe(26657)
+
+    const blankPort = Instance.simd.extend(
+      Cosmos.extension(({ plan }) => {
+        plan.addPort('   ')
+      }),
+    )
+    expect(() => blankPort()).toThrow(/non-empty string/)
+
+    const emptyPort = Instance.simd.extend(
+      Cosmos.extension(({ plan }) => {
+        plan.addPort('')
+      }),
+    )
+    expect(() => emptyPort()).toThrow(/non-empty string/)
+
+    const nonStringPort = Instance.simd.extend(
+      Cosmos.extension(({ plan }) => {
+        plan.addPort(123 as any)
+      }),
+    )
+    expect(() => nonStringPort()).toThrow(/non-empty string/)
+
+    const protoPort = Instance.simd.extend(
+      Cosmos.extension(({ plan }) => {
+        plan.addPort('__proto__', 4444)
+      }),
+    )
+    expect(() => protoPort()).toThrow(/"__proto__"/)
+
+    let collidedPortError: unknown
+    const retryAfterCollision = Instance.simd.extend(
+      Cosmos.extension(({ plan }) => {
+        try {
+          plan.addPort('extra', 26657)
+        } catch (err) {
+          collidedPortError = err
+        }
+        const getExtraPort = plan.addPort('extra', 26658)
+        return { extraPort: getExtraPort() }
+      }),
+    )
+    const retried = retryAfterCollision({ ports: { rpc: 26657 } })
+    expect(collidedPortError).toBeInstanceOf(Error)
+    expect((collidedPortError as Error).message).toMatch(/Duplicate port 26657/)
+    expect(retried.extraPort).toBe(26658)
+
+    const dupCustomPort = Instance.simd
+      .extend(
+        Cosmos.extension(({ plan }) => {
+          plan.addPort('custom')
+        }),
+      )
+      .extend(
+        Cosmos.extension(({ plan }) => {
+          plan.addPort('custom')
+        }),
+      )
+    expect(() => dupCustomPort()).toThrow(/duplicate port "custom"/)
   })
 
   it('handles generic account derivation switching and delegates ethermint validation to Evm', () => {
