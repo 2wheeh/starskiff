@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import * as starskiff from '../dist/index.js'
 import { Instance, Cosmos, Evm } from '../dist/index.js'
+import { hermes, generateHermesConfig } from '../dist/hermes.js'
 import type { EventTypes } from '../dist/index.js'
 
 describe('smoke test (built output)', () => {
@@ -20,7 +21,12 @@ describe('smoke test (built output)', () => {
       expect(Instance.dydxprotocold).toBeTypeOf('function')
       expect(Instance.seid).toBeTypeOf('function')
       expect(Instance.thornode).toBeTypeOf('function')
-      expect(Instance.hermes).toBeTypeOf('function')
+      expect('hermes' in Instance).toBe(false)
+    })
+
+    it('exports hermes helpers from the starskiff/hermes subpath', () => {
+      expect(hermes).toBeTypeOf('function')
+      expect(generateHermesConfig).toBeTypeOf('function')
     })
 
     it('exports Cosmos namespace with define and extension', () => {

@@ -2,7 +2,16 @@
 "starskiff": minor
 ---
 
-**Breaking:** Removed `findFreePorts` and `PortSet` from the package root export (omitted ports are auto-allocated on `start()`).
+**Breaking:** Removed `findFreePorts` and `PortSet` from the package root export (omitted ports are auto-allocated on `start()`), and moved `hermes`, `generateHermesConfig`, and `HermesParameters` to the `starskiff/hermes` subpath export.
+
+Migrate `Instance.hermes` imports to `starskiff/hermes`:
+
+```diff
+-import { Instance } from 'starskiff'
+-const relayer = Instance.hermes({ channels: [[chainA, chainB]], mnemonic })
++import { hermes } from 'starskiff/hermes'
++const relayer = hermes({ channels: [[chainA, chainB]], mnemonic })
+```
 
 Follow-ups to the layered Cosmos/EVM API:
 - Widened `AccountDerivation` (`type: string`, optional `pkTypeUrl`), exposed `ChainContext.derivation`, and validated derivation type and non-blank `pkTypeUrl` in `Evm.cosmos`, `Evm.ethermint`, and `generateHermesConfig`.

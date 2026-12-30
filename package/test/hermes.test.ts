@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse } from 'smol-toml';
 import type { Instance as CosmosInstance } from '../src/cosmos/types.js';
-import { generateHermesConfig, hermes } from '../src/instances/hermes.js';
+import { generateHermesConfig, hermes } from '../src/hermes.js';
 
 const tempDirs: string[] = [];
 const makeTempDir = (prefix: string) => {

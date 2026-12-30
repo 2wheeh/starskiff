@@ -62,6 +62,8 @@ xrplevmChain.evmChianId
 type _RemovedPortSet = RootExports.PortSet
 // @ts-expect-error findFreePorts was removed from package root exports.
 type _RemovedFindFreePorts = typeof RootExports.findFreePorts
+// @ts-expect-error hermes moved to the starskiff/hermes subpath export.
+type _RemovedHermes = typeof Instance.hermes
 
 // marood disallows direct evmChainId overrides (owned by network preset)
 expectTypeOf<'evmChainId' extends keyof Instance.MaroodParameters ? true : false>().toEqualTypeOf<false>()

@@ -9,7 +9,7 @@ import {
   defaultValidatorAmounts,
   patchDenom,
 } from '../src/cosmos/genesis.js'
-import { generateHermesConfig } from '../src/instances/hermes.js'
+import { generateHermesConfig } from '../src/hermes.js'
 import { marooFixtures } from './fixtures/maroo/index.js'
 
 describe('cosmos genesis & decimals helpers', () => {

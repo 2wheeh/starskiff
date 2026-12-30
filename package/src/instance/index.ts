@@ -31,4 +31,3 @@ export {
   type MaroodParameters,
   type MaroodPrivacyZkArtifacts,
 } from '../instances/marood.js'
-export { hermes, type HermesParameters } from '../instances/hermes.js'

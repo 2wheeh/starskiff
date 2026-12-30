@@ -15,6 +15,7 @@
     "test": "pnpm --filter starskiff test",
     "test:unit": "pnpm --filter starskiff test:unit",
     "test:integration": "pnpm --filter starskiff test:integration",
+    "test:ibc": "pnpm --filter starskiff test:ibc",
     "test:package": "pnpm --filter starskiff test:package",
     "docs:dev": "pnpm --filter docs dev",
     "docs:build": "pnpm build && pnpm --filter docs build",

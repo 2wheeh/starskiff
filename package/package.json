@@ -8,6 +8,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./hermes": {
+      "types": "./dist/hermes.d.ts",
+      "default": "./dist/hermes.js"
+    },
     "./package.json": "./package.json"
   },
   "main": "./dist/index.js",
@@ -22,6 +26,7 @@
     "test": "vitest",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
+    "test:ibc": "vitest run --project ibc",
     "test:package": "pnpm build && publint --strict --level warning && attw --pack . --profile esm-only --no-definitely-typed"
   },
   "keywords": [
