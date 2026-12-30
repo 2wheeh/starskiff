@@ -13,33 +13,36 @@ Inspired by [prool](https://github.com/wevm/prool) (test instances for Ethereum)
 
 - Spawn real Cosmos SDK nodes as child processes — from a binary or a container image
 - No Kubernetes, no orchestration — just a process
-- Genesis account injection with mnemonic recovery
-- Full lifecycle management (start/stop/restart)
-- Compatible with [@cosmjs/stargate](https://github.com/cosmos/cosmjs) and [@cosmjs/cosmwasm-stargate](https://github.com/cosmos/cosmjs), and viem for EVM chains
-- Extensible to any Cosmos SDK chain binary via `cosmosBase` / `cosmosEvmBase`
+- Auto-allocated ports on `start()`, with optional explicit overrides under `ports`
+- Genesis account injection with mnemonic recovery and per-instance `patch` overrides (`genesis`, `configToml`, `appToml`)
+- Full lifecycle management (`start`, `stop`, `restart`, `Symbol.asyncDispose`)
+- Compatible with [@cosmjs/stargate](https://github.com/cosmos/cosmjs), [@cosmjs/cosmwasm-stargate](https://github.com/cosmos/cosmjs), and viem for EVM chains
+- Composable chain definitions via `Cosmos.define(...)`, `.extend(...)`, and `Evm` (`Evm.cosmos`, `Evm.ethermint`, `Evm.endpoint`)
+- Host-binary IBC relaying via the `starskiff/hermes` subpath export
 
 ## Instances
 
-| Instance            | Source (default)                       | Modules                                         | Use case                       |
-| ------------------- | -------------------------------------- | ----------------------------------------------- | ------------------------------ |
-| `Instance.wasmd()`  | image `cosmwasm/wasmd`                 | bank, staking, gov, mint, **IBC**, **CosmWasm** | Contract deploy/execute, IBC   |
-| `Instance.simd()`   | image `ghcr.io/cosmos/simapp`          | bank, staking, gov, mint                        | Lightweight Cosmos SDK testing |
-| `Instance.gaiad()`  | image `ghcr.io/cosmos/gaia`            | Cosmos Hub (IBC)                                | IBC counterparty chain         |
-| `Instance.provenanced()` | image `provenanceio/provenance` | Provenance SDK + CosmWasm | HASH and Provenance module testing |
-| `Instance.cronosd()` | **required** — `image` or `binary` | Cronos SDK + **EVM** | Cronos testing (eth 25) |
+| Instance | Source (default) | Modules | Use case |
+| --- | --- | --- | --- |
+| `Instance.wasmd()` | image `cosmwasm/wasmd:v0.80.0` | bank, staking, gov, mint, **IBC**, **CosmWasm** | Contract deploy/execute, IBC |
+| `Instance.simd()` | image `ghcr.io/cosmos/simapp:v0.55` | bank, staking, gov, mint | Lightweight Cosmos SDK testing |
+| `Instance.gaiad()` | image `ghcr.io/cosmos/gaia:v29.2.1` (amd64-only) | Cosmos Hub (**IBC**, CosmWasm) | IBC counterparty chain |
+| `Instance.provenanced()` | image `provenanceio/provenance` (v1.32.1 digest) | Provenance SDK + CosmWasm (`nhash`, 9 dec) | HASH and Provenance module testing |
+| `Instance.cronosd()` | **required** — `image` or `binary` | Cronos SDK + **EVM** (Ethermint, eth 25) | Cronos testing |
 | `Instance.dydxprotocold()` | **required** — `image` or `binary` | dYdX v4 SDK | SDK APIs and genesis fixtures |
-| `Instance.seid()` | image `ghcr.io/sei-protocol/sei` | Sei SDK + **EVM** + CosmWasm | Sei testing (local eth 713714) |
-| `Instance.thornode()` | image `registry.gitlab.com/thorchain/thornode` (amd64-only) | THORChain SDK | Single-validator THORChain testing |
-| `Instance.xplad()`  | image `ghcr.io/xpladev/xpla`           | Cosmos SDK + **EVM** + CosmWasm                 | XPLA testing, EVM JSON-RPC     |
-| `Instance.mantra()` | image `ghcr.io/mantra-chain/mantrachain` | Cosmos SDK + **EVM** + CosmWasm               | MANTRA testing (eth 5888)      |
-| `Instance.xrplevm()` | image `peersyst/exrp` (amd64-only)    | Cosmos SDK + **EVM** (cosmos/evm)               | XRPL EVM testing (eth 1440000) |
-| `Instance.evmd()`   | image `ghcr.io/2wheeh/starskiff/evmd`  | Cosmos SDK + **EVM** (cosmos/evm reference)     | Canonical cosmos-evm precompiles |
-| `Instance.marood()` | **required** — `image` or `binary` (private) | Cosmos SDK + **EVM** + maroo modules      | maroo chain (viem `marooTestnet`) |
-| `Instance.hermes()` | binary `hermes`                        | — (IBC relayer)                                 | Relaying between two instances |
+| `Instance.seid()` | image `ghcr.io/sei-protocol/sei` (v6.8.0 digest) | Sei SDK + **EVM** + CosmWasm (local eth 713714) | Sei testing |
+| `Instance.thornode()` | image `registry.gitlab.com/thorchain/thornode` (v3.22.3 digest, amd64-only) | THORChain SDK | Single-validator THORChain testing |
+| `Instance.xplad()` | image `ghcr.io/xpladev/xpla:v1.16.0` | Cosmos SDK + **EVM** (`cosmos/evm`, eth 37) + CosmWasm | XPLA testing, EVM JSON-RPC |
+| `Instance.mantra()` | image `ghcr.io/mantra-chain/mantrachain` (v8.10.1 digest) | Cosmos SDK + **EVM** (`cosmos/evm`, eth 5888) + CosmWasm | MANTRA testing |
+| `Instance.xrplevm()` | image `peersyst/exrp` (v11.5.0 digest, amd64-only) | Cosmos SDK + **EVM** (`cosmos/evm`, eth 1440000) | XRPL EVM testing |
+| `Instance.evmd()` | image `ghcr.io/2wheeh/starskiff/evmd` (v0.7.3 digest) | Cosmos SDK + **EVM** (`cosmos/evm` reference, eth 262144) | Canonical cosmos-evm precompiles |
+| `Instance.marood()` | **required** — `image` or `binary` (private) | Cosmos SDK + **EVM** (`cosmos/evm`) + maroo v0.12 modules | maroo chain (mainnet 815 / testnet 450815) |
 
-Every instance is **image-first**: where a usable, version-pinned image exists it's the default (Docker required); pass `binary` to run a local executable, or `image` to bind your own. The two overrides are mutually exclusive in TypeScript and at runtime. Where none exists (`cronosd`, `dydxprotocold`, and the private `marood` node) exactly one source is **required** by its TypeScript signature, with runtime validation retained for JavaScript callers. `hermes` is a relayer run as a host binary, not a chain node. See the docs [container runtime guide](./../docs/src/pages/docs/guides/docker.mdx).
+For IBC relaying between running chains, import `hermes` from `starskiff/hermes` (runs the host `hermes` binary outside the container runtime).
 
-> `evmd`'s default image is built from cosmos/evm source by the `publish-images` workflow and pinned by multi-arch manifest **digest** — the default always resolves to the exact published artifact.
+Every chain instance is **image-first**: where a usable, version-pinned image exists it's the default (Docker required); pass `binary` to run a local executable, or `image` to bind your own. The two overrides are mutually exclusive in TypeScript and at runtime. Where none exists (`cronosd`, `dydxprotocold`, and the private `marood` node) exactly one source is **required** by its TypeScript signature (`InstanceSource`), with runtime validation retained for JavaScript callers. See the docs [container runtime guide](./../docs/src/pages/docs/guides/docker.mdx).
+
+> `evmd`'s default image is built from cosmos/evm source by the `publish-images` workflow and pinned by multi-arch manifest **digest** — `Instance.evmd.defaultImage` always resolves to the exact published artifact.
 
 ## Install
 
@@ -51,44 +54,43 @@ starskiff is ESM-only and supports Node.js 22 or newer.
 
 ### Prerequisites
 
-Image-backed instances (`simd`, `wasmd`, `gaiad`, `xplad`, `xrplevm`, `mantra`, `evmd`, `provenanced`, `seid`, `thornode`) need a running **Docker** — the image is pulled on first use. THORChain's image is amd64-only; arm64 hosts need emulation. The `hermes` relayer needs its binary on `PATH` (official releases at [informalsystems/hermes](https://github.com/informalsystems/hermes/releases)); `cronosd`, `dydxprotocold`, and `marood` need an injected image or binary.
+Image-backed instances (`wasmd`, `simd`, `gaiad`, `provenanced`, `seid`, `thornode`, `xplad`, `mantra`, `xrplevm`, `evmd`) need a running **Docker** — the image is pulled on first use. `gaiad`, `thornode`, and `xrplevm` images are amd64-only; arm64 hosts need emulation or a local `binary`. The `hermes` relayer (`starskiff/hermes`) needs its binary on `PATH` (official releases at [informalsystems/hermes](https://github.com/informalsystems/hermes/releases)); `cronosd`, `dydxprotocold`, and `marood` need an injected `image` or `binary`.
 
-Cronos is tested with [v1.8.2](https://github.com/crypto-org-chain/cronos/releases/tag/v1.8.2). dYdX is tested with [v9.11.1](https://github.com/dydxprotocol/v4-chain/releases/tag/protocol/v9.11.1), available as Linux binaries. Its external price, bridge, liquidation and oracle daemons are disabled; trading markets are not provisioned. THORChain boots a single unbonded validator without Bifrost or vault signing. Sei uses local chain ID `starskiff-sei-1` (EVM 713714); public-network IDs are rejected to avoid loading embedded mainnet/testnet genesis. See [Chains](./../docs/src/pages/docs/chains.mdx) for chain-specific behavior.
+Cronos is tested with [v1.8.2](https://github.com/crypto-org-chain/cronos/releases/tag/v1.8.2). dYdX is tested with [v9.11.1](https://github.com/dydxprotocol/v4-chain/releases/tag/protocol/v9.11.1), available as Linux binaries; its external price, bridge, liquidation, and oracle daemons are disabled and trading markets are not provisioned. THORChain boots a single unbonded validator without Bifrost or vault signing. Sei uses local chain ID `starskiff-sei-1` (EVM 713714); public-network IDs are rejected to avoid loading embedded mainnet/testnet genesis. See [Chains](./../docs/src/pages/docs/chains.mdx) for chain-specific behavior.
 
-Any instance also accepts a `binary` (local executable) or `image` (custom tag) override — the [escape hatch](./../docs/src/pages/docs/guides/docker.mdx#escape-hatches) for local development, e.g. running an image-backed chain from a source build without Docker.
+Any chain instance also accepts a `binary` (local executable) or `image` (custom tag) override — the [escape hatch](./../docs/src/pages/docs/guides/docker.mdx#escape-hatches) for local development, e.g. running an image-backed chain from a source build without Docker.
 
 See the [CI guide](./../docs/src/pages/docs/guides/ci.mdx) for provisioning binaries on GitHub Actions.
 
-`Instance.marood` targets maroo v0.12 and also requires `privacyGenesis`
-(fresh Privacy V4 JSON) and matching Clairveil v0.6.1 artifacts through
-`privacyZkArtifacts: { directory }`. Use absolute host paths; see
-[Chains](./../docs/src/pages/docs/chains.mdx) for an example.
+`Instance.marood` targets maroo v0.12 and requires `privacyGenesis` (an absolute host path to a fresh Privacy V4 JSON file). Pass `privacyZkArtifacts: { directory }` (absolute host directory containing a Clairveil v0.6.1 audit-field bundle) when using a node image or binary that does not bundle the artifacts; omit it for self-contained images. See [Chains](./../docs/src/pages/docs/chains.mdx) for an example.
 
 ## Usage
 
 ### Basic (simd)
 
 ```ts
-import { Instance } from 'starskiff';
+import { Instance, testAccounts } from 'starskiff';
+import { StargateClient } from '@cosmjs/stargate';
+
+const [alice] = testAccounts;
 
 const instance = Instance.simd({
   chainId: 'test-1',
   denom: 'stake',
   accounts: [
     {
-      mnemonic: 'abandon abandon abandon ...',
+      mnemonic: alice.mnemonic,
       coins: '1000000000stake',
-      name: 'alice',
+      name: alice.name,
     },
   ],
 });
 
 await instance.start();
 
-// Connect with cosmjs
-import { StargateClient } from '@cosmjs/stargate';
+// Connect with cosmjs (read URL getters after start() unless explicit ports are passed)
 const client = await StargateClient.connect(instance.rpcUrl);
-const balance = await client.getBalance(address, 'stake');
+const balance = await client.getBalance(alice.address, 'stake');
 
 await instance.stop();
 ```
@@ -102,7 +104,7 @@ for the `cosmos` bech32 prefix:
 ```ts
 import { Instance, testAccounts } from 'starskiff';
 
-const [alice, bob] = testAccounts;
+const [alice] = testAccounts;
 
 const instance = Instance.simd({
   chainId: 'test-1',
@@ -185,86 +187,166 @@ it('queries balance', async () => {
 });
 ```
 
-### Multi-chain
+### Multi-chain & IBC relaying
 
-Hand-assigning ports gets tedious (and error-prone) once you run more than one
-chain — use `findFreePorts()` instead:
+Omitted ports are auto-allocated on `start()`, so running multiple chains
+concurrently requires no manual port assignment. Pair running chains with
+`hermes` from `starskiff/hermes` to relay IBC packets:
 
 ```ts
-import { findFreePorts, Instance } from 'starskiff';
+import { Instance, testAccounts } from 'starskiff';
+import { hermes } from 'starskiff/hermes';
 
-const [ports1, ports2] = await Promise.all([findFreePorts(), findFreePorts()]);
+const [relayerAccount] = testAccounts;
 
-const chain1 = Instance.wasmd({ chainId: 'wasm-1', ...ports1 });
-const chain2 = Instance.wasmd({ chainId: 'wasm-2', ...ports2 });
+const chainA = Instance.wasmd({
+  chainId: 'wasm-1',
+  prefix: 'wasm',
+  accounts: [{ mnemonic: relayerAccount.mnemonic, coins: '1000000000stake', name: 'relayer' }],
+});
+const chainB = Instance.wasmd({
+  chainId: 'wasm-2',
+  prefix: 'wasm',
+  accounts: [{ mnemonic: relayerAccount.mnemonic, coins: '1000000000stake', name: 'relayer' }],
+});
 
-await Promise.all([chain1.start(), chain2.start()]);
+await Promise.all([chainA.start(), chainB.start()]);
+
+const relayer = hermes({
+  channels: [[chainA, chainB]],
+  mnemonic: relayerAccount.mnemonic,
+});
+await relayer.start();
 ```
 
-Each `findFreePorts()` call returns a `PortSet` of distinct, currently-free
-ports (`rpcPort`, `grpcPort`, `apiPort`, `p2pPort`, `grpcWebPort`,
-`pprofPort`). Pass `{ evm: true }` to also grab an `evmPort` for EVM-enabled
-chains (e.g. `xplad`, `evmd`). Note the TOCTOU caveat: a port is free at grab
-time, but nothing stops another process from binding it before the instance
-actually starts — rare, but possible under heavy concurrent test runs.
+Pass `ports` (for example `ports: { rpc: 26657, grpc: 9090 }` or
+`ports: { evm: 8545 }`) whenever you need deterministic ports.
 
-### Custom chain binary
+### Custom chains & composition
+
+Define new chains with `Cosmos.define(...)` and compose EVM support or reusable
+declarative presets via `.extend(...)`:
 
 ```ts
-import { Instance, cosmosBase } from 'starskiff';
+import { Cosmos, Evm, Instance } from 'starskiff';
 
-// Any Cosmos SDK binary works — same init/genesis/start flow
-const gaiad = Instance.define(params => cosmosBase({ binary: 'gaiad', name: 'gaiad', ...params }));
+// Custom Cosmos + cosmos/evm chain
+const myevmd = Cosmos.define({
+  name: 'myevmd',
+  binary: 'myevmd',
+  defaultImage: 'ghcr.io/org/myevmd:v1.0.0',
+  defaults: {
+    chainId: 'myevm_12345-1',
+    denom: 'atoken',
+    prefix: 'my',
+    decimals: 18,
+  },
+}).extend(Evm.cosmos({ chainId: 12345 }));
+
+// Declarative preset on an existing chain (preserves typed metadata like defaultImage)
+const fastWasmd = Instance.wasmd.extend({
+  genesis: {
+    afterGentx: {
+      app_state: { gov: { params: { voting_period: '5s' } } },
+    },
+  },
+  configToml: { 'consensus.timeout_commit': '200ms' },
+});
+```
+
+For chains that expose an EVM JSON-RPC listener outside `cosmos/evm` or
+Ethermint (such as Sei), use `Evm.endpoint(...)` and declare managed
+`app.toml` listener keys via `appTomlKeys` so user `patch.appToml` overrides
+cannot conflict with `ports.evm` (when `appToml` is omitted, `'json-rpc.address'`
+is always protected automatically):
+
+```ts
+import { Cosmos, Evm } from 'starskiff';
+
+const customEvm = Cosmos.define({
+  name: 'custom-evm',
+  binary: 'customd',
+}).extend(
+  Evm.endpoint({
+    chainId: 713714,
+    appToml: (port) => ({ 'evm.http_enabled': true, 'evm.http_port': port }),
+    appTomlKeys: ['evm.http_port'],
+  }),
+);
 ```
 
 ## API
 
-### `Instance.simd(parameters?, options?)`
+### Built-in chain factories
 
-Creates a simd (Cosmos SDK simapp) instance.
+Each chain factory has signature `(parameters?, options?)` when a `defaultImage`
+is pinned (`Instance.wasmd`, `Instance.simd`, `Instance.gaiad`, `Instance.provenanced`,
+`Instance.seid`, `Instance.thornode`, `Instance.xplad`, `Instance.mantra`,
+`Instance.xrplevm`, `Instance.evmd`), or `(parameters, options?)` when a runtime
+source is required (`Instance.cronosd`, `Instance.dydxprotocold`, `Instance.marood`).
 
-### `Instance.wasmd(parameters?, options?)`
+### Parameters (`Cosmos.BaseParameters`)
 
-Creates a wasmd (CosmWasm + IBC) instance. Same parameters as simd.
+Shared by Cosmos chain instances (combined with `OptionalInstanceSource` or `InstanceSource`; `Instance.thornode` omits `denom`, `prefix`, `validatorStake`, and `extraValidators` at compile time and runtime):
 
-### Parameters
+| Parameter | Type | Default | Description |
+| --- | --- | --- | --- |
+| `image` | `string` | chain `defaultImage` | Container image reference (mutually exclusive with `binary`) |
+| `binary` | `string` | — | Local executable name or path (mutually exclusive with `image`) |
+| `chainId` | `string` | `"starskiff-1"` (or chain default) | Chain ID |
+| `denom` | `string` | `"stake"` (or chain default) | Native staking/bond denom |
+| `prefix` | `string` | `"cosmos"` (or chain default) | Bech32 address prefix |
+| `accounts` | `Cosmos.Account[]` | `[]` | Genesis accounts (`{ mnemonic, coins, name? }`) |
+| `minimumGasPrices` | `string` | `"0{feeDenom}"` | Minimum gas prices |
+| `validatorBalance` | `string` | decimal-scaled | Primary validator initial balance (amount only) |
+| `validatorStake` | `string` | decimal-scaled | Primary validator self-delegation amount |
+| `extraValidators` | `number` | `0` | Additional bonded genesis validators (`validator-1`, …) |
+| `ports` | `Cosmos.Ports` (`Cosmos.Ports & Evm.Ports` on EVM chains) | auto-allocated | Optional overrides: `rpc`, `grpc`, `api`, `p2p`, `grpcWeb`, `pprof` (plus `evm` on EVM chains) |
+| `derivation` | `Cosmos.DerivationOverride` | chain default | Override key derivation metadata (`type`, `hdPath`, `pkTypeUrl`) |
+| `patch` | `Cosmos.Patch` | — | Per-instance `{ genesis?, configToml?, appToml? }` overrides |
 
-Shared by all instances (`CosmosChainParameters`):
+Managed TOML port listener keys (and their ancestor paths) are rejected in
+`patch.configToml` and `patch.appToml`; configure `ports` instead.
 
-| Parameter          | Type              | Default           | Description        |
-| ------------------ | ----------------- | ----------------- | ------------------ |
-| `binary`           | `string`          | instance-specific | Path to binary     |
-| `chainId`          | `string`          | `"starskiff-1"`     | Chain ID           |
-| `denom`            | `string`          | `"stake"`         | Default denom      |
-| `accounts`         | `CosmosAccount[]` | `[]`              | Genesis accounts   |
-| `minimumGasPrices` | `string`          | `"0{denom}"`      | Minimum gas prices |
-| `rpcPort`          | `number`          | `26657`           | CometBFT RPC port  |
-| `grpcPort`         | `number`          | `9090`            | gRPC port          |
-| `apiPort`          | `number`          | `1317`            | REST API port      |
-| `p2pPort`          | `number`          | `26656`           | P2P port           |
-| `grpcWebPort`      | `number`          | `9091`            | gRPC-Web port      |
-| `pprofPort`        | `number`          | `6060`            | pprof port         |
+Chains extended with `Evm.cosmos(...)` (`evmd`, `xplad`, `xrplevm`, `mantra`,
+and `marood` without `evmChainId`) also accept `Evm.CosmosEvmParameters`:
 
-### Instance options (second argument)
+- `ports.evm?: number` — EVM JSON-RPC listen port (auto-allocated when omitted).
+- `evmChainId?: number` — Override EIP-155 EVM chain ID (excluded when `allowChainIdOverride: false`, e.g. `marood`).
+- `activeStaticPrecompiles?: readonly string[] | undefined` — Override `evm.params.active_static_precompiles` (omitted = chain default, explicit `undefined` = binary default, `[]` = disabled, `[...]` = exact list).
 
-| Option          | Type     | Default | Description                        |
-| --------------- | -------- | ------- | ---------------------------------- |
-| `messageBuffer` | `number` | `20`    | Max messages to store in-memory    |
-| `timeout`       | `number` | `60000` | Start/stop timeout in milliseconds |
+### Factory metadata
+
+Chain constants live directly on their factories (and are preserved across `.extend(...)`):
+
+- `Instance.<chain>.defaultImage` — pinned container image on default-image chains (e.g. `Instance.wasmd.defaultImage`, `Instance.evmd.defaultImage`).
+- `Instance.<chain>.defaultPrecompiles` — default active static precompiles on `xplad`, `xrplevm`, `mantra`, `evmd`, and `marood`.
+- `Instance.marood.networks` — `mainnet` (`815`) and `testnet` (`450815`) preset metadata.
+- `Instance.marood.preinstalls` — default `readonly Evm.Preinstall[]` contracts.
+- `Instance.marood.defaultPclEntrypoints` — default ERC-4337 entrypoint addresses.
+
+### Instance options (`Instance.Options`)
+
+Passed as the second argument to any instance factory:
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `messageBuffer` | `number` | `20` | Max messages to store in-memory |
+| `timeout` | `number` | `60000` | Start/stop timeout in milliseconds |
 
 ```ts
 const instance = Instance.wasmd({ chainId: 'test-1' }, { timeout: 30_000 });
 ```
 
-### Instance methods
+### Instance methods (`Instance.Base`)
 
-| Method                | Description                                                            |
-| --------------------- | ---------------------------------------------------------------------- |
-| `start()`             | Start the instance; resolves when it is ready.                         |
-| `stop()`              | Stop the instance and cleanup temp directory.                          |
-| `restart()`           | Stop then start.                                                       |
-| `on(event, handler)`  | Listen to events (`message`, `stdout`, `stderr`, `listening`, `exit`). |
-| `off(event, handler)` | Remove event listener.                                                 |
+| Method | Description |
+| --- | --- |
+| `start()` | Start the instance; resolves when it is ready. |
+| `stop()` | Stop the instance and clean up temp resources (idempotent on `idle`/`stopped`). |
+| `restart()` | Stop then start. |
+| `on(event, handler)` | Subscribe to `Instance.Events` (`message`, `stdout`, `stderr`, `listening`, `exit`). |
+| `off(event, handler)` | Unsubscribe an event listener. |
 
 Instances also implement `Symbol.asyncDispose`, so `await using` scopes stop
 them automatically:
@@ -274,52 +356,71 @@ await using instance = Instance.wasmd();
 await instance.start();
 ```
 
-### Instance properties
+### Instance properties (`Instance.Base` & `Cosmos.Instance`)
 
-| Property   | Type     | Description                                                             |
-| ---------- | -------- | ----------------------------------------------------------------------- |
-| `status`   | `string` | `idle` / `starting` / `started` / `stopping` / `stopped` / `restarting` |
-| `host`     | `string` | Host (default: `localhost`)                                             |
-| `port`     | `number` | RPC port                                                                |
-| `name`     | `string` | Instance name                                                           |
-| `messages` | `object` | `.get()` returns buffered messages, `.clear()` clears them              |
+| Property | Type | Description |
+| --- | --- | --- |
+| `status` | `Instance.Status` | `'idle' \| 'starting' \| 'started' \| 'stopping' \| 'stopped' \| 'restarting'` |
+| `host` | `string` | Host (default: `'localhost'`) |
+| `port` | `number` | CometBFT RPC port (`0` before `start()` when auto-assigned) |
+| `grpcPort` | `number` | gRPC port (`0` before `start()` when auto-assigned) |
+| `apiPort` | `number` | REST API port (`0` before `start()` when auto-assigned) |
+| `evmPort` | `number` | EVM JSON-RPC port (`0` before `start()` when auto-assigned; EVM instances only) |
+| `name` | `string` | Instance name |
+| `messages` | `{ get(): string[]; clear(): void }` | In-memory buffered output |
+| `chainId` | `string` | Resolved Cosmos chain ID |
+| `denom` | `string` | Native staking/bond denom |
+| `feeDenom` | `string` | Fee and governance denom (equals `denom` unless split) |
+| `prefix` | `string` | Bech32 address prefix |
+| `decimals` | `number` | Native token decimals |
+| `derivation` | `Cosmos.AccountDerivation` | Resolved account derivation metadata |
+| `evmChainId` | `number \| undefined` | EIP-155 EVM chain ID (EVM instances only) |
 
 ### URL getters
 
-Cosmos instances (`simd`, `wasmd`, `xplad`, `evmd`, and anything built on
-`cosmosBase`) also expose ready-to-use endpoint URLs — no more manually
-templating `http://localhost:${instance.port}`:
+Cosmos instances expose HTTP endpoint URLs formatted from their allocated
+ports. Read them after `await instance.start()` unless explicit `ports` were
+passed (reading an unassigned URL before `start()` throws). Chains whose
+binary omits a native gRPC listener (such as Sei v6.8+) still expose
+`grpcUrl`, even though no native gRPC server is bound:
 
-| Property  | Type     | Description                                              |
-| --------- | -------- | ---------------------------------------------------------|
-| `rpcUrl`  | `string` | `http://{host}:{port}` — CometBFT RPC endpoint            |
-| `grpcUrl` | `string` | `http://{host}:{grpcPort}` — gRPC endpoint                |
-| `apiUrl`  | `string` | `http://{host}:{apiPort}` — REST (Cosmos SDK API) endpoint |
-| `evmUrl`  | `string` | `http://{host}:{evmPort}` — EVM JSON-RPC endpoint (EVM instances only, e.g. `xplad`, `evmd`) |
+| Property | Type | Description |
+| --- | --- | --- |
+| `rpcUrl` | `string` | CometBFT RPC endpoint (`http://{host}:<rpc>`) |
+| `grpcUrl` | `string` | gRPC endpoint (`http://{host}:<grpc>`) |
+| `apiUrl` | `string` | REST (Cosmos SDK API) endpoint (`http://{host}:<api>`) |
+| `evmUrl` | `string` | EVM JSON-RPC endpoint (`http://{host}:<evm>`, EVM instances only) |
 
 ```ts
 const client = await StargateClient.connect(instance.rpcUrl);
 ```
 
+### Key exported types
+
+- `Instance.Base`, `Instance.Options`, `Instance.Status`, `Instance.Events`, `Instance.Definition`, `Instance.Factory`, `Instance.StartContext`, `Instance.StopContext`, `Instance.StartDiagnostics`
+- `Cosmos.BaseParameters`, `Cosmos.Instance`, `Cosmos.Ports`, `Cosmos.Patch`, `Cosmos.ChainConfig`, `Cosmos.Extension`
+- `Evm.Preinstall`, `Evm.Ports`, `Evm.EndpointOptions`, `Evm.CosmosEvmOptions`, `Evm.EthermintOptions`
+- `InstanceSource`, `OptionalInstanceSource`, `ImageInstanceSource`, `BinaryInstanceSource`
+
 ## Testing strategies
 
-| Strategy                 | Isolation | Speed     | Use case                                    |
-| ------------------------ | --------- | --------- | ------------------------------------------- |
-| **Account isolation**    | Practical | Fast      | Most tests — each test uses unique accounts |
-| **Suite-level instance** | Full      | ~5s setup | Tests that modify chain-wide state          |
-| **Shared instance**      | None      | Fastest   | Read-only queries, smoke tests              |
+| Strategy | Isolation | Speed | Use case |
+| --- | --- | --- | --- |
+| **Account isolation** | Practical | Fast | Most tests — each test uses unique accounts |
+| **Suite-level instance** | Full | ~5s setup | Tests that modify chain-wide state |
+| **Shared instance** | None | Fastest | Read-only queries, smoke tests |
 
 Recommended: fund multiple accounts in genesis, assign each test its own account(s).
 
 ## Why not Starship?
 
-|              | Starship                   | starskiff              |
-| ------------ | -------------------------- | -------------------- |
-| Infra        | Kubernetes + Helm + Docker | None — child process (binary or `docker run`) |
-| Startup      | 2-5 min                    | 3-5 sec              |
-| Dependencies | K8s cluster                | A binary or Docker   |
-| State reset  | Helm redeploy (minutes)    | kill + restart (~3s) |
-| Best for     | Production simulation      | Dev/test             |
+| | Starship | starskiff |
+| --- | --- | --- |
+| Infra | Kubernetes + Helm + Docker | None — child process (binary or `docker run`) |
+| Startup | 2-5 min | 3-5 sec |
+| Dependencies | K8s cluster | A binary or Docker |
+| State reset | Helm redeploy (minutes) | kill + restart (~3s) |
+| Best for | Production simulation | Dev/test |
 
 ## Roadmap
 
