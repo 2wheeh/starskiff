@@ -26,7 +26,7 @@ function locateKey(
   }
 
   const leaf = segments[segments.length - 1]
-  if (!Object.prototype.hasOwnProperty.call(current, leaf)) return undefined
+  if (!Object.hasOwn(current, leaf)) return undefined
   return { parent: current, leaf }
 }
 

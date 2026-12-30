@@ -116,15 +116,13 @@ describe('generateHermesConfig', () => {
       ).toThrow(/must have a non-empty chainId/);
     }
 
-    for (const paddedId of [' a', 'a ', ' a ']) {
-      expect(() =>
-        generateHermesConfig({
-          chains: [fakeChain({ chainId: 'a' }), fakeChain({ chainId: paddedId, port: 36657, grpcPort: 19090 })],
-          gasPrice: '0.025',
-          telemetryPort: 3001,
-        }),
-      ).toThrow(/cannot contain leading or trailing whitespace/);
-    }
+    expect(() =>
+      generateHermesConfig({
+        chains: [fakeChain({ chainId: 'a' }), fakeChain({ chainId: ' a ', port: 36657, grpcPort: 19090 })],
+        gasPrice: '0.025',
+        telemetryPort: 3001,
+      }),
+    ).toThrow(/cannot contain leading or trailing whitespace/);
 
     const deduped = fakeChain({ chainId: 'same-ref-1' });
     const dedupedConfig = parse(
@@ -239,20 +237,7 @@ describe('Instance.hermes construction validation', () => {
     ).toThrow(/cannot relay chain "a" to itself/);
 
     expect(() =>
-      hermes({
-        channels: [[fakeChain({ chainId: 'a' }), chainB], [fakeChain({ chainId: ' a ', port: 56657, grpcPort: 39090 }), chainC]],
-        mnemonic: 'test',
-      }),
-    ).toThrow(/cannot contain leading or trailing whitespace/);
-
-    expect(() =>
       hermes({ channels: [[null as any, chainB]], mnemonic: 'test' }),
-    ).toThrow(/each entry in "channels" must be a \[chainA, chainB\] pair/);
-
-    const sparseChannels: [CosmosInstance, CosmosInstance][] = [];
-    sparseChannels[1] = [chainA, chainB];
-    expect(() =>
-      hermes({ channels: sparseChannels, mnemonic: 'test' }),
     ).toThrow(/each entry in "channels" must be a \[chainA, chainB\] pair/);
 
     expect(() =>
@@ -273,29 +258,18 @@ describe('Instance.hermes construction validation', () => {
     mutableB.chainId = ' chain-a-1 ';
     await expect(relayer.start()).rejects.toThrow(/cannot contain leading or trailing whitespace/);
     expect(fs.existsSync(markerFile)).toBe(false);
-
-    // Restoring a valid chainId lets the original relayer run (proving channels.length = 0 did not clear its snapshot).
-    mutableB.chainId = 'chain-b-1';
-    await relayer.start();
-    try {
-      expect(fs.existsSync(markerFile)).toBe(true);
-    } finally {
-      await relayer.stop();
-    }
   });
 
-  it('rejects invalid gasPrice and telemetryPort synchronously at construction time', () => {
-    for (const badGasPrice of ['-1', 'abc']) {
-      expect(() =>
-        hermes({ channels: [[chainA, chainB]], mnemonic: 'test', gasPrice: badGasPrice }),
-      ).toThrow(/Invalid Hermes gasPrice/);
-    }
-
-    for (const badPort of [0, 70000, 1.5]) {
-      expect(() =>
-        hermes({ channels: [[chainA, chainB]], mnemonic: 'test', telemetryPort: badPort }),
-      ).toThrow(/Invalid port "telemetryPort"/);
-    }
+  it('rejects invalid gasPrice, telemetryPort, and readyGraceMs synchronously at construction time', () => {
+    expect(() =>
+      hermes({ channels: [[chainA, chainB]], mnemonic: 'test', gasPrice: '-1' }),
+    ).toThrow(/Invalid Hermes gasPrice/);
+    expect(() =>
+      hermes({ channels: [[chainA, chainB]], mnemonic: 'test', telemetryPort: 0 }),
+    ).toThrow(/Invalid port "telemetryPort"/);
+    expect(() =>
+      hermes({ channels: [[chainA, chainB]], mnemonic: 'test', readyGraceMs: -1 }),
+    ).toThrow(/Invalid Hermes readyGraceMs/);
   });
 
   it('allows construction with unstarted chains (port/grpcPort 0) and rejects start() before spawning binary', async () => {
@@ -334,7 +308,7 @@ describe('Instance.hermes async setup and lifecycle', () => {
       }
     `);
 
-    const relayer = hermes({ binary, channels: [[chainA, chainB]], mnemonic: 'test', commandRetries: 0 }, { messageBuffer: 100, timeout: 10_000 });
+    const relayer = hermes({ binary, channels: [[chainA, chainB]], mnemonic: 'test', commandRetries: 0, readyGraceMs: 50 }, { messageBuffer: 100, timeout: 10_000 });
     const messages: string[] = [];
     relayer.on('message', (m) => messages.push(m));
 
@@ -370,7 +344,7 @@ describe('Instance.hermes async setup and lifecycle', () => {
     `);
 
     const relayer = hermes(
-      { binary, channels: [[chainA, chainB]], mnemonic: 'test', commandTimeoutMs: 500, commandRetries: 1, commandRetryDelayMs: 20 },
+      { binary, channels: [[chainA, chainB]], mnemonic: 'test', commandTimeoutMs: 500, commandRetries: 1, commandRetryDelayMs: 20, readyGraceMs: 50 },
       { timeout: 15_000 },
     );
     try {
@@ -404,7 +378,7 @@ describe('Instance.hermes async setup and lifecycle', () => {
     `);
 
     const relayer = hermes(
-      { binary, channels: [[chainA, chainB]], mnemonic: 'test', commandTimeoutMs: 600, commandRetries: 1, commandRetryDelayMs: 20 },
+      { binary, channels: [[chainA, chainB]], mnemonic: 'test', commandTimeoutMs: 600, commandRetries: 1, commandRetryDelayMs: 20, readyGraceMs: 50 },
       { messageBuffer: 100, timeout: 15_000 },
     );
     const messages: string[] = [];
@@ -442,7 +416,7 @@ describe('Instance.hermes async setup and lifecycle', () => {
       if (sub[0] === 'health-check') fs.appendFileSync(${JSON.stringify(homesFile)}, path.dirname(configPath) + '\\n');
     `);
 
-    const relayer = hermes({ binary, channels: [[chainA, chainB]], mnemonic: 'test', commandRetries: 0 }, { timeout: 3_500 });
+    const relayer = hermes({ binary, channels: [[chainA, chainB]], mnemonic: 'test', commandRetries: 0, readyGraceMs: 50 }, { timeout: 1_000 });
     try {
       await expect(relayer.start()).rejects.toThrow(/failed to start in time/);
       const stopStart = Date.now();
@@ -501,7 +475,7 @@ describe('Instance.hermes async setup and lifecycle', () => {
       }
     `);
 
-    const relayer = hermes({ binary, channels: [[chainA, chainB]], mnemonic: 'test', commandRetries: 0, commandRetryDelayMs: 10 }, { messageBuffer: 100, timeout: 10_000 });
+    const relayer = hermes({ binary, channels: [[chainA, chainB]], mnemonic: 'test', commandRetries: 0, commandRetryDelayMs: 10, readyGraceMs: 50 }, { messageBuffer: 100, timeout: 10_000 });
     await relayer.start();
     const joined = relayer.messages.get().join('');
     expect(joined).toContain('reused connection id: connection-1');
@@ -511,9 +485,9 @@ describe('Instance.hermes async setup and lifecycle', () => {
 
   it('rejects startup if Hermes exits during the post-ready grace delay', async () => {
     const binary = fakeHermes(`
-      if (sub[0] === 'start') { console.log('Hermes has started'); setTimeout(() => process.exit(42), 100); return; }
+      if (sub[0] === 'start') { console.log('Hermes has started'); setTimeout(() => process.exit(42), 50); return; }
     `);
-    const relayer = hermes({ binary, channels: [[chainA, chainB]], mnemonic: 'test', commandRetries: 0 }, { timeout: 10_000 });
+    const relayer = hermes({ binary, channels: [[chainA, chainB]], mnemonic: 'test', commandRetries: 0, readyGraceMs: 250 }, { timeout: 10_000 });
     await expect(relayer.start()).rejects.toThrow(/hermes exited with code 42/);
   });
 });

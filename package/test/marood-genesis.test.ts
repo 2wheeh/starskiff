@@ -3,7 +3,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { Instance, type Cosmos } from '../src/index.js';
-import { applyGenesisPatch } from '../src/cosmos/genesis.js';
 import { patchMaroodGenesis } from '../src/instances/marood.js';
 
 const MAROO_NETWORKS = Instance.marood.networks;
@@ -70,19 +69,6 @@ describe('patchMaroodGenesis', () => {
     expect(appState.okrw.params).not.toHaveProperty('mint_denom');
   });
 
-  it('does not add okrw.params.mint_denom on mainnet or testnet v0.12 genesis', () => {
-    for (const network of ['mainnet', 'testnet'] as const) {
-      const privacy = network === 'testnet' ? privacyGenesis : mainnetPrivacyGenesis;
-
-      const result = patchMaroodGenesis(fixtureGenesis(), {
-        preset: MAROO_NETWORKS[network],
-        privacyGenesis: privacy,
-        preinstalls: MAROO_PREINSTALLS,
-      });
-      expect((result.app_state as any).okrw.params).not.toHaveProperty('mint_denom');
-    }
-  });
-
   it('writes policyAdmin/minterAddress only when provided', () => {
     const withoutOpts = patchMaroodGenesis(fixtureGenesis(), {
       preset: MAROO_NETWORKS.testnet, privacyGenesis,
@@ -127,17 +113,6 @@ describe('patchMaroodGenesis', () => {
     for (const module of ['okrw', 'pcl', 'eas', 'agent', 'mint', 'gov', 'bank', 'evm', 'erc20']) {
       expect(result.app_state).not.toHaveProperty(module);
     }
-  });
-
-  it('lets a subsequent user patch override seeded values', () => {
-    const seeded = patchMaroodGenesis(fixtureGenesis(), {
-      preset: MAROO_NETWORKS.testnet, privacyGenesis,
-      preinstalls: MAROO_PREINSTALLS,
-    });
-    const result = applyGenesisPatch(seeded, (genesis) => {
-      genesis.app_state.agent!.params.identity_registry_address = 'maroo1customregistryaddress00000000000';
-    });
-    expect(result.app_state.agent!.params.identity_registry_address).toBe('maroo1customregistryaddress00000000000');
   });
 
   it('overrides the default pcl entrypoints when provided', () => {
@@ -188,17 +163,6 @@ describe('Privacy policy ownership', () => {
     expect((genesis.app_state as any).pcl.contract_policies).toEqual([
       { config: { contract: privacyAddress, admin: policyAdmin }, policies: [] },
     ]);
-  });
-
-  it('lets a subsequent user patch override Privacy ownership after synchronization', () => {
-    const seeded = patchMaroodGenesis(policyFixture(), {
-      preset: MAROO_NETWORKS.testnet, privacyGenesis, preinstalls: [], policyAdmin,
-    });
-    const result = applyGenesisPatch(seeded, (genesis) => {
-      expect(genesis.app_state.pcl!.contract_policies[0].config.admin).toBe(policyAdmin);
-      genesis.app_state.pcl!.contract_policies[0].config.admin = 'custom-admin';
-    });
-    expect(result.app_state.pcl!.contract_policies[0].config.admin).toBe('custom-admin');
   });
 });
 

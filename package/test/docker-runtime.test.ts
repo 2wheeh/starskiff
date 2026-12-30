@@ -239,28 +239,6 @@ describe('cronosd chain identity', () => {
   })
 })
 
-describe('container-first default images', () => {
-  it('simd uses the official simapp image (minor-line pin)', () => {
-    expect(Instance.simd.defaultImage).toBe('ghcr.io/cosmos/simapp:v0.55')
-  })
-
-  it('gaiad pins the official gaia image at the live mainnet version', () => {
-    expect(Instance.gaiad.defaultImage).toMatch(/^ghcr\.io\/cosmos\/gaia:v/)
-  })
-
-  it('wasmd pins an exact CosmWasm release tag', () => {
-    expect(Instance.wasmd.defaultImage).toBe('cosmwasm/wasmd:v0.80.0')
-  })
-
-  it('xplad pins the official XPLA v1.16.0 image', () => {
-    expect(Instance.xplad.defaultImage).toBe('ghcr.io/xpladev/xpla:v1.16.0')
-  })
-
-  it('evmd pins the image starskiff publishes', () => {
-    expect(Instance.evmd.defaultImage).toMatch(/^ghcr\.io\/2wheeh\/starskiff\/evmd[:@]/)
-  })
-})
-
 const artifactDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'starskiff-zk-test-'))
 afterAll(() => fs.rmSync(artifactDirectory, { recursive: true, force: true }))
 

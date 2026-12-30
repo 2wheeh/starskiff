@@ -21,7 +21,6 @@ import type {
   ReadinessContext,
   RuntimeContext,
   TomlPatch,
-  TomlValue,
   ValidatorSetupHook,
 } from './types.js'
 
@@ -47,20 +46,14 @@ type ReservedFactoryKeys = 'extend' | 'defaultImage' | '__proto__' | keyof Funct
 type SafeFactoryMeta<T extends Record<string, unknown>> =
   Extract<keyof T, ReservedFactoryKeys> extends never ? T : never
 
-function snapshotSafeFactoryMeta(meta: Record<string, unknown>): Record<PropertyKey, unknown> {
-  const snapshot: Record<PropertyKey, unknown> = Object.create(null)
+function assertSafeFactoryMeta(meta: Record<string, unknown>): void {
   for (const key of Reflect.ownKeys(meta)) {
     if (RESERVED_FACTORY_KEYS.has(key)) {
       throw new Error(
         `Cosmos chain metadata cannot override reserved factory property "${String(key)}".`,
       )
     }
-    const descriptor = Object.getOwnPropertyDescriptor(meta, key)
-    if (descriptor?.enumerable) {
-      snapshot[key] = descriptor.get ? descriptor.get.call(meta) : descriptor.value
-    }
   }
-  return snapshot
 }
 
 const RESERVED_INSTANCE_KEYS = new Set<PropertyKey>([
@@ -171,15 +164,13 @@ function isExtension(input: ChainConfig | Extension<any, any>): input is Extensi
   return typeof (input as Extension<any, any>).setup === 'function'
 }
 
-function validateUserTomlPatch(
+function assertNoManagedTomlConflicts(
   chainName: string,
   fileField: 'configToml' | 'appToml',
   patch: TomlPatch | undefined,
   managedKeys: ReadonlyMap<string, string>,
-): TomlPatch | undefined {
-  if (!patch) return undefined
-  const sanitized: Record<string, TomlValue> = Object.create(null)
-  let hasEntries = false
+): void {
+  if (!patch) return
   for (const [key, value] of Object.entries(patch)) {
     if (value === undefined) continue
     const portName = managedKeys.get(key)
@@ -196,10 +187,7 @@ function validateUserTomlPatch(
         )
       }
     }
-    sanitized[key] = Array.isArray(value) ? [...value] : value
-    hasEntries = true
   }
-  return hasEntries ? sanitized : undefined
 }
 
 type RequiredKeys<T> = T extends unknown
@@ -423,7 +411,7 @@ function buildChainFactory<
         if (portName === '__proto__') {
           throw new Error('Cosmos extension cannot use "__proto__" as a port name.')
         }
-        if (Object.prototype.hasOwnProperty.call(portSpecs, portName)) {
+        if (Object.hasOwn(portSpecs, portName)) {
           throw new Error(`Cosmos extension cannot register duplicate port "${portName}".`)
         }
         if (explicitPort !== undefined) assertValidPort(portName, explicitPort)
@@ -478,7 +466,7 @@ function buildChainFactory<
               `Cosmos extension cannot override reserved instance property "${String(key)}".`,
             )
           }
-          if (Object.prototype.hasOwnProperty.call(extraDescriptors, key)) {
+          if (Object.hasOwn(extraDescriptors, key)) {
             throw new Error(
               `Cosmos extension cannot register duplicate instance property "${String(key)}".`,
             )
@@ -489,13 +477,13 @@ function buildChainFactory<
     }
 
     const userPatch = params.patch
-    const userConfigToml = validateUserTomlPatch(
+    assertNoManagedTomlConflicts(
       baseOptions.name,
       'configToml',
       userPatch?.configToml,
       managedConfigTomlKeys,
     )
-    const userAppToml = validateUserTomlPatch(
+    assertNoManagedTomlConflicts(
       baseOptions.name,
       'appToml',
       userPatch?.appToml,
@@ -505,8 +493,8 @@ function buildChainFactory<
     // User-level patches ALWAYS run after chain/extension hooks, before
     // explicit `genesis.finalize` normalizers (e.g. xrplevm initial_height).
     const userGenesisPatch: GenesisPatch | undefined = userPatch?.genesis
-    if (userConfigToml) configTomlEntries.push({ patch: userConfigToml, optional: false })
-    if (userAppToml) appTomlEntries.push({ patch: userAppToml, optional: false })
+    if (userPatch?.configToml) configTomlEntries.push({ patch: userPatch.configToml, optional: false })
+    if (userPatch?.appToml) appTomlEntries.push({ patch: userPatch.appToml, optional: false })
 
     const derivation = resolveDerivation(defaultsState.derivation, params.derivation)
     const finalContext = Object.freeze(resolveContext(derivation))
@@ -590,12 +578,12 @@ export function define<
   OmitKeys
 > {
   const userMeta = options.meta
-  const safeUserMeta = userMeta ? snapshotSafeFactoryMeta(userMeta) : undefined
+  if (userMeta) assertSafeFactoryMeta(userMeta)
   const defaultImage = options.defaultImage
   const meta = Object.assign(
     Object.create(null),
     defaultImage !== undefined ? { defaultImage } : undefined,
-    safeUserMeta,
+    userMeta,
   ) as DefaultImageMeta<DefaultImage> & Meta
   return buildChainFactory(
     options as DefineOptions<string | undefined, Record<string, unknown>, keyof BaseParameters & string>,

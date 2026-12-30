@@ -37,26 +37,13 @@ describe('toChecksumAddress', () => {
     );
   });
 
-  it('rejects an empty string', () => {
-    expect(() => toChecksumAddress('')).toThrow(/not a 40-hex-digit address/);
-  });
-
-  it('rejects an address that is too short', () => {
-    expect(() => toChecksumAddress('0x5aaeb6053f3e94c9b9a09f33669435e7ef1bea')).toThrow(
-      /not a 40-hex-digit address/,
-    );
-  });
-
-  it('rejects an address that is too long', () => {
-    expect(() => toChecksumAddress('0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaedff')).toThrow(
-      /not a 40-hex-digit address/,
-    );
-  });
-
-  it('rejects non-hex characters', () => {
-    expect(() => toChecksumAddress('0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaZg')).toThrow(
-      /not a 40-hex-digit address/,
-    );
+  it.each([
+    ['empty string', ''],
+    ['too short', '0x5aaeb6053f3e94c9b9a09f33669435e7ef1bea'],
+    ['too long', '0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaedff'],
+    ['non-hex characters', '0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaZg'],
+  ])('rejects %s', (_label, input) => {
+    expect(() => toChecksumAddress(input)).toThrow(/not a 40-hex-digit address/);
   });
 });
 

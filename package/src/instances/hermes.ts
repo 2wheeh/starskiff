@@ -30,6 +30,8 @@ export type HermesParameters = {
   commandRetries?: number;
   /** Delay between retries in milliseconds. @default 5000 */
   commandRetryDelayMs?: number;
+  /** Grace delay in milliseconds after Hermes logs startup before resolving ready. @default 2000 */
+  readyGraceMs?: number;
 };
 
 type HandshakeType = 'connection' | 'channel';
@@ -154,11 +156,15 @@ export const hermes = define((parameters: HermesParameters) => {
     commandTimeoutMs = process.env.CI ? 600_000 : 300_000,
     commandRetries = process.env.CI ? 2 : 0,
     commandRetryDelayMs = 5_000,
+    readyGraceMs = 2_000,
   } = parameters;
 
   validateChannels(channels);
   parseGasPrice(gasPrice);
   assertValidPort('telemetryPort', telemetryPort);
+  if (typeof readyGraceMs !== 'number' || !Number.isFinite(readyGraceMs) || readyGraceMs < 0) {
+    throw new Error(`Invalid Hermes readyGraceMs "${readyGraceMs}": expected a non-negative finite number.`);
+  }
 
   const channelPairs: [CosmosInstance, CosmosInstance][] = channels.map(([chainA, chainB]) => [chainA, chainB]);
   const uniqueChains = [...new Set(channelPairs.flat())];
@@ -489,7 +495,7 @@ export const hermes = define((parameters: HermesParameters) => {
                   if (settled) return;
                   finish();
                   resolve();
-                }, 2000);
+                }, readyGraceMs);
               }
             };
 
