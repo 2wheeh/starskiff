@@ -1,4 +1,4 @@
-import { describe, it, expect, inject } from 'vitest';
+import { describe, it, expect, inject } from 'vite-plus/test';
 import { SigningStargateClient, StargateClient, GasPrice } from '@cosmjs/stargate';
 import { DirectSecp256k1HdWallet } from '@cosmjs/proto-signing';
 import { MsgTransfer } from 'cosmjs-types/ibc/applications/transfer/v1/tx';

@@ -1,5 +1,5 @@
 import net from 'node:net'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vite-plus/test'
 import { allocatePorts, assertValidPort } from '../src/ports.js'
 
 const BASE_PORT_SPECS = {

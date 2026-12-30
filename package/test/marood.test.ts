@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { describe, it, expect, beforeAll, afterAll } from 'vite-plus/test'
 import { createPublicClient, createWalletClient, http, parseEther, parseAbi } from 'viem'
 import { mnemonicToAccount } from 'viem/accounts'
 import { marooTestnet } from 'viem/chains'

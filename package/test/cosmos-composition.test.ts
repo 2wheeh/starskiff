@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { parse } from 'smol-toml'
 import { Cosmos, Evm, Instance } from '../src/index.js'
 import {
@@ -609,7 +609,7 @@ process.exit(0);
       const capturedA = JSON.parse(fs.readFileSync(stateOutPathA, 'utf8')) as {
         genesis: Cosmos.Genesis
       }
-      expect((capturedA.genesis.app_state.evm?.preinstalls as Array<{ code: string }>)[0]?.code).toBe('0xdead')
+      expect((capturedA.genesis.app_state.evm?.preinstalls as Array<{ code: string }> | undefined)?.[0]?.code).toBe('0xdead')
       expect(sample[0]?.code).toBe('0x6000')
     } finally {
       await first.stop()

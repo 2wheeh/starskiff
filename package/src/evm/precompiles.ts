@@ -15,7 +15,7 @@ export function toChecksumAddress(address: string): `0x${string}` {
 
   const hex = (address.startsWith('0x') || address.startsWith('0X') ? address.slice(2) : address).toLowerCase()
   const hash = keccak_256(Buffer.from(hex, 'ascii'))
-  const chars = [...hex]
+  const chars = hex.split('')
 
   for (let i = 0; i < 40; i += 2) {
     const byte = hash[i >> 1]!

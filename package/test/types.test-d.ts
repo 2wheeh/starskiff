@@ -8,7 +8,7 @@ import {
   type OptionalInstanceSource,
 } from '../src/index.js'
 import type * as RootExports from '../src/index.js'
-import { expectTypeOf } from 'vitest'
+import { expectTypeOf } from 'vite-plus/test'
 import { marooFixtures } from './fixtures/maroo/index.js'
 
 // Cosmos.Instance fields should be inferred
@@ -56,7 +56,7 @@ expectTypeOf(Instance.evmd().evmChainId).toBeNumber()
 const xrplevmChain = Instance.xrplevm({ chainId: 'custom-xrplevm', evmChainId: 1440001 })
 expectTypeOf(xrplevmChain.evmChainId).toBeNumber()
 // @ts-expect-error xrplevm instance must not widen to Record<string, unknown>.
-xrplevmChain.evmChianId
+const _badXrplevmProp = xrplevmChain.evmChianId
 
 // @ts-expect-error PortSet was removed from package root exports.
 type _RemovedPortSet = RootExports.PortSet
@@ -130,9 +130,9 @@ Instance.mantra({ image: 'registry/mantra:v1' })
 Instance.evmd({ binary: 'evmd' })
 
 // @ts-expect-error A source is required when there is no built-in default.
-const missingRequiredSource: InstanceSource = {}
+const _missingRequiredSource: InstanceSource = {}
 // @ts-expect-error An image and binary cannot select two runtimes at once.
-const conflictingSource: InstanceSource = { image: 'registry/chain:v1', binary: 'chaind' }
+const _conflictingSource: InstanceSource = { image: 'registry/chain:v1', binary: 'chaind' }
 // @ts-expect-error Default-image wrappers still reject conflicting overrides.
 Instance.simd({ image: 'registry/simd:v1', binary: 'simd' })
 // @ts-expect-error Every shipped default-image wrapper uses the same exclusive source contract.
@@ -243,7 +243,7 @@ Cosmos.extension(() => ({ async start() {} }))
 // Unparameterized void extensions must not widen the instance type
 const voidExt = Instance.simd.extend(Cosmos.extension(({ plan }) => { plan.configure({ defaults: {} }) }))
 // @ts-expect-error Void extension must not introduce an index signature.
-voidExt().nonExistentProp
+const _badVoidExtProp = voidExt().nonExistentProp
 
 // Concrete return objects still infer precisely
 const typedExt = Instance.simd.extend(Cosmos.extension(() => ({ customProp: 42 })))

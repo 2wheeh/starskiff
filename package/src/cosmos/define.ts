@@ -258,7 +258,7 @@ function buildChainFactory<
   Meta extends Record<string, unknown>,
   Omitted extends string = never,
 >(
-  baseOptions: DefineOptions<string | undefined, Record<string, unknown>, keyof BaseParameters & string>,
+  baseOptions: DefineOptions<string | undefined, Record<string, unknown>, keyof BaseParameters>,
   extensions: readonly Extension<any, any>[],
   meta: Meta,
   defaultImage: string | undefined,
@@ -568,7 +568,7 @@ function buildChainFactory<
 export function define<
   const DefaultImage extends string | undefined = undefined,
   const Meta extends Record<string, unknown> = {},
-  const OmitKeys extends keyof BaseParameters & string = never,
+  const OmitKeys extends keyof BaseParameters = never,
 >(
   options: DefineOptions<DefaultImage, SafeFactoryMeta<Meta>, OmitKeys>,
 ): ChainFactory<
@@ -586,7 +586,7 @@ export function define<
     userMeta,
   ) as DefaultImageMeta<DefaultImage> & Meta
   return buildChainFactory(
-    options as DefineOptions<string | undefined, Record<string, unknown>, keyof BaseParameters & string>,
+    options as DefineOptions<string | undefined, Record<string, unknown>, keyof BaseParameters>,
     [],
     meta,
     defaultImage,

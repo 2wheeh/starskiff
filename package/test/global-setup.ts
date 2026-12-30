@@ -1,4 +1,4 @@
-import type { TestProject } from 'vitest/node'
+import type { TestProject } from 'vite-plus/test/node'
 import { Instance } from '../src/index.js'
 
 const TEST_MNEMONIC = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
@@ -74,7 +74,7 @@ export default async function setup({ provide }: TestProject) {
   }
 }
 
-declare module 'vitest' {
+declare module 'vite-plus/test' {
   export interface ProvidedContext {
     simdRpcUrl: string
     wasmARpcUrl: string

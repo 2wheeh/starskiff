@@ -544,7 +544,7 @@ export function createCosmosBootstrap(input: BootstrapInput): Definition {
               if (settled) return
               finish()
               const tail = recentOutput.join('').trim().split('\n').slice(-5).join(' | ')
-              reject(`${name} exited before readiness with code ${code}${tail ? `: ${tail}` : ''}`)
+              void reject(`${name} exited before readiness with code ${code}${tail ? `: ${tail}` : ''}`)
             })
           },
         })

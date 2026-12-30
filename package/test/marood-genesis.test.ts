@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vite-plus/test';
 import { Instance, type Cosmos } from '../src/index.js';
 import { patchMaroodGenesis } from '../src/instances/marood.js';
 
@@ -13,7 +13,6 @@ const MAROO_DEFAULT_PCL_ENTRYPOINTS = Instance.marood.defaultPclEntrypoints;
 import { marooFixtures } from './fixtures/maroo/index.js';
 
 const privacyGenesis = marooFixtures.testnetGenesis;
-const mainnetPrivacyGenesis = marooFixtures.mainnetGenesis;
 const privacyV4 = JSON.parse(fs.readFileSync(privacyGenesis, 'utf-8'));
 // Only mutable invalid inputs need temporary files.
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'starskiff-maroo-genesis-'));

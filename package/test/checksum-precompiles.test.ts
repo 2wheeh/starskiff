@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import { normalizeActiveStaticPrecompiles, toChecksumAddress } from '../src/evm/precompiles.js';
 import { Instance } from '../src/index.js';
 

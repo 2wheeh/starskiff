@@ -11,6 +11,6 @@
     "jsx": "react-jsx",
     "noEmit": true
   },
-  "include": ["src", "vocs.config.ts"],
+  "include": ["src", "vocs.config.ts", "vite.config.ts"],
   "exclude": ["dist", "src/pages.gen.ts"]
 }

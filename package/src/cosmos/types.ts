@@ -292,7 +292,7 @@ export type ChainConfig = {
 export type DefineOptions<
   DefaultImage extends string | undefined = string | undefined,
   Meta extends Record<string, unknown> = {},
-  OmitKeys extends keyof BaseParameters & string = never,
+  OmitKeys extends keyof BaseParameters = never,
 > = ChainConfig & {
   /** Instance name (e.g. `"wasmd"`, `"xpla"`). */
   name: string

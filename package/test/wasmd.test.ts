@@ -1,4 +1,4 @@
-import { describe, it, expect, inject } from 'vitest'
+import { describe, it, expect, inject } from 'vite-plus/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { GasPrice } from '@cosmjs/stargate'

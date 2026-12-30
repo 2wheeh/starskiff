@@ -31,5 +31,6 @@ Real Cosmos SDK nodes as ephemeral child processes (`package/` npm package, `doc
 
 ## Verification & Scope
 
-- Run `pnpm check`, `pnpm test:unit`, and `pnpm test:package` before finishing package changes; see `package.json` and `package/package.json` for integration, IBC, and docs scripts.
+- Use Node.js 22.18.0+ (22.x), 24.11.0+ (24.x), or 26.0.0+ for Vite+ workspace development.
+- Run `vp check`, `vp run build` (which also runs `publint` and `attw`), and `vp run test:unit` before finishing package changes; see `package.json` and `package/package.json` for integration, IBC, and docs scripts (`vp run docs:dev` / `vp run docs:build` build the package first for Twoslash).
 - Keep `docs/` site updates separate from code PRs unless explicitly asked.
