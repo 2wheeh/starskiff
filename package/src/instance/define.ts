@@ -26,9 +26,7 @@ function startError(
   timedOut: boolean,
 ): Error {
   const phase = diagnostics ? ` during ${diagnostics.phase}` : ''
-  const lines = [
-    `Instance "${name}" failed to start${timedOut ? ' in time' : ''}${phase}.`,
-  ]
+  const lines = [`Instance "${name}" failed to start${timedOut ? ' in time' : ''}${phase}.`]
   if (diagnostics?.command) lines.push(`command: ${diagnostics.command}`)
 
   const detail = outputTail(cause instanceof Error ? cause.message : String(cause))
@@ -40,11 +38,7 @@ function startError(
   return new Error(lines.join('\n'), { cause })
 }
 
-function withTimeout<T>(
-  promise: Promise<T>,
-  ms: number,
-  onTimeout: () => Error,
-): Promise<T> {
+function withTimeout<T>(promise: Promise<T>, ms: number, onTimeout: () => Error): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeoutPromise = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
@@ -151,22 +145,32 @@ export function define<P = undefined, R extends Definition = Definition>(
     }
 
     const self: Base = {
-      get host() { return host },
+      get host() {
+        return host
+      },
       name,
-      get port() { return port },
+      get port() {
+        return port
+      },
       get status() {
         if (restarting) return 'restarting'
         return status
       },
       messages: {
-        clear() { messages = [] },
-        get() { return [...messages] },
+        clear() {
+          messages = []
+        },
+        get() {
+          return [...messages]
+        },
       },
 
       async start(): Promise<void> {
         if (status === 'starting' && startOperation) return startOperation
         if (status !== 'idle' && status !== 'stopped')
-          throw new Error(`Instance "${name}" is not in an idle or stopped state. Status: ${status}`)
+          throw new Error(
+            `Instance "${name}" is not in an idle or stopped state. Status: ${status}`,
+          )
 
         status = 'starting'
         const attemptId = ++nextAttemptId
@@ -180,9 +184,11 @@ export function define<P = undefined, R extends Definition = Definition>(
           }
         }
         attemptEmitter.on('message', onAttemptMessage)
-        const forwardEvent = <K extends keyof Events>(type: K): Handler<Events[K]> => (event) => {
-          if (activeAttemptId === attemptId) emitter.emit(type, event)
-        }
+        const forwardEvent =
+          <K extends keyof Events>(type: K): Handler<Events[K]> =>
+          (event) => {
+            if (activeAttemptId === attemptId) emitter.emit(type, event)
+          }
         attemptEmitter.on('message', forwardEvent('message'))
         attemptEmitter.on('stdout', forwardEvent('stdout'))
         attemptEmitter.on('stderr', forwardEvent('stderr'))
@@ -198,25 +204,29 @@ export function define<P = undefined, R extends Definition = Definition>(
           let timedOut = false
           let startedCleanup = false
 
-          const rawStart = Promise.resolve().then(() => start({
-            emitter: attemptEmitter,
-            signal: controller.signal,
-            setStartDiagnostics(diagnostics) {
-              if (activeAttemptId !== attemptId || timedOut) return
-              attemptStartDiagnostics = { ...diagnostics }
-            },
-            setEndpoint(endpoint) {
-              if (activeAttemptId !== attemptId) return
-              if (endpoint.host !== undefined) host = endpoint.host
-              if (endpoint.port !== undefined) port = endpoint.port
-            },
-            status: self.status,
-          }))
+          const rawStart = Promise.resolve().then(() =>
+            start({
+              emitter: attemptEmitter,
+              signal: controller.signal,
+              setStartDiagnostics(diagnostics) {
+                if (activeAttemptId !== attemptId || timedOut) return
+                attemptStartDiagnostics = { ...diagnostics }
+              },
+              setEndpoint(endpoint) {
+                if (activeAttemptId !== attemptId) return
+                if (endpoint.host !== undefined) host = endpoint.host
+                if (endpoint.port !== undefined) port = endpoint.port
+              },
+              status: self.status,
+            }),
+          )
 
           try {
             await withTimeout(rawStart, timeout, () => {
               timedOut = true
-              const timeoutCause = new Error(`Instance "${name}" exceeded its ${timeout}ms start timeout.`)
+              const timeoutCause = new Error(
+                `Instance "${name}" exceeded its ${timeout}ms start timeout.`,
+              )
               const error = startError(
                 name,
                 timeoutCause,
@@ -235,7 +245,10 @@ export function define<P = undefined, R extends Definition = Definition>(
               const enriched = attemptStartDiagnostics
                 ? startError(name, error, attemptStartDiagnostics, attemptDiagnosticOutput, false)
                 : error
-              if (activeAttemptId === attemptId && (status === 'starting' || status === 'started')) {
+              if (
+                activeAttemptId === attemptId &&
+                (status === 'starting' || status === 'started')
+              ) {
                 status = 'idle'
                 clearRuntimeState()
               }
@@ -304,7 +317,9 @@ export function define<P = undefined, R extends Definition = Definition>(
         let currentStopOp: Promise<void> | undefined
         currentStopOp = (async () => {
           let timedOut = false
-          const rawStop = Promise.resolve().then(() => stop({ emitter: stopEmitter, status: self.status }))
+          const rawStop = Promise.resolve().then(() =>
+            stop({ emitter: stopEmitter, status: self.status }),
+          )
 
           try {
             await withTimeout(rawStop, timeout, () => {
@@ -354,7 +369,8 @@ export function define<P = undefined, R extends Definition = Definition>(
         restarting = true
         restartAttemptId = undefined
         let currentRestartOp: Promise<void> | undefined
-        currentRestartOp = self.stop()
+        currentRestartOp = self
+          .stop()
           .then(() => {
             if (restartOperation !== currentRestartOp) return
             const startPromise = self.start()

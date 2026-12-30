@@ -34,7 +34,7 @@ export function resolveInstanceImage(
   if (hasImage && hasBinary) {
     throw new Error(
       `${name}: pass either "image" (container runtime) or "binary" (local binary on PATH), not both — ` +
-      'they select mutually exclusive runtimes.',
+        'they select mutually exclusive runtimes.',
     )
   }
   if (hasImage) {
@@ -52,7 +52,7 @@ export function resolveInstanceImage(
   if (defaultImage === undefined) {
     throw new Error(
       `${name} has no default image, so the node source must be injected: pass ` +
-      '"image" (a container image ref) or "binary" (a local executable on PATH).',
+        '"image" (a container image ref) or "binary" (a local executable on PATH).',
     )
   }
   return defaultImage
@@ -75,17 +75,23 @@ function userArgs(): string[] {
 
 function mountArgs({ homeDir, runtime }: DockerOptions): string[] {
   return [
-    '-v', `${homeDir}:${CONTAINER_HOME}`,
+    '-v',
+    `${homeDir}:${CONTAINER_HOME}`,
     ...(runtime?.mounts ?? []).flatMap(({ source, target, readOnly }) => [
-      '-v', `${source}:${target}${readOnly ? ':ro' : ''}`,
+      '-v',
+      `${source}:${target}${readOnly ? ':ro' : ''}`,
     ]),
-    '-e', `HOME=${CONTAINER_HOME}`,
-    '-e', `TMPDIR=${CONTAINER_HOME}`,
+    '-e',
+    `HOME=${CONTAINER_HOME}`,
+    '-e',
+    `TMPDIR=${CONTAINER_HOME}`,
     ...(runtime?.unsetEnvironment ?? []).flatMap((name) => ['-e', `${name}=`]),
     ...Object.entries(runtime?.environment ?? {}).flatMap(([name, value]) => [
-      '-e', `${name}=${value}`,
+      '-e',
+      `${name}=${value}`,
     ]),
-    '-w', CONTAINER_HOME,
+    '-w',
+    CONTAINER_HOME,
   ]
 }
 
@@ -97,13 +103,17 @@ export function runArgs(
   opts?: { interactive?: boolean },
 ): string[] {
   return [
-    'run', '--rm',
+    'run',
+    '--rm',
     ...(opts?.interactive ? ['-i'] : []),
     ...userArgs(),
     ...mountArgs(options),
-    '--entrypoint', binary,
+    '--entrypoint',
+    binary,
     options.image,
-    ...args, '--home', CONTAINER_HOME,
+    ...args,
+    '--home',
+    CONTAINER_HOME,
   ]
 }
 
@@ -115,14 +125,19 @@ export function startArgs(
   opts: { name: string; ports: number[] },
 ): string[] {
   return [
-    'run', '--rm',
-    '--name', opts.name,
+    'run',
+    '--rm',
+    '--name',
+    opts.name,
     ...userArgs(),
     ...mountArgs(options),
     ...opts.ports.flatMap((port) => ['-p', `127.0.0.1:${port}:${port}`]),
-    '--entrypoint', binary,
+    '--entrypoint',
+    binary,
     options.image,
-    ...args, '--home', CONTAINER_HOME,
+    ...args,
+    '--home',
+    CONTAINER_HOME,
   ]
 }
 
@@ -139,7 +154,7 @@ export async function assertDockerAvailable(image: string, signal?: AbortSignal)
     signal?.throwIfAborted()
     throw new Error(
       `Docker is required to run the "${image}" instance but the daemon isn't reachable. ` +
-      `Start Docker, or pass a "binary" parameter to run a local binary from PATH instead.`,
+        `Start Docker, or pass a "binary" parameter to run a local binary from PATH instead.`,
     )
   }
 }
@@ -168,9 +183,9 @@ export async function ensureImage(
   const stderrTail = pulled.stderr.trim().split('\n').slice(-5).join('\n')
   throw new Error(
     `"${image}" is not present locally and the registry pull failed. ` +
-    'If this is a locally-built image (e.g. a private node image), build or ' +
-    '`docker load` it on this machine first; otherwise check the image ' +
-    `reference and registry access.\n${stderrTail}`,
+      'If this is a locally-built image (e.g. a private node image), build or ' +
+      '`docker load` it on this machine first; otherwise check the image ' +
+      `reference and registry access.\n${stderrTail}`,
   )
 }
 

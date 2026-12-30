@@ -1,12 +1,11 @@
 import type { Base as BaseInstance } from '../instance/types.js'
 import type { RuntimeOptions } from '../runtime/types.js'
 
-type DeepPartialValue<T> =
-  T extends readonly (infer U)[]
-    ? readonly U[]
-    : T extends Record<string, unknown>
-      ? DeepPartial<T>
-      : T
+type DeepPartialValue<T> = T extends readonly (infer U)[]
+  ? readonly U[]
+  : T extends Record<string, unknown>
+    ? DeepPartial<T>
+    : T
 
 export type DeepPartial<T> = {
   [K in keyof T]?: DeepPartialValue<NonNullable<T[K]>>
@@ -70,9 +69,7 @@ export type Genesis = {
 }
 
 /** Declarative partial genesis object (deep-merged) or mutating/returning callback. */
-export type GenesisPatch =
-  | DeepPartial<Genesis>
-  | ((genesis: Genesis) => Genesis | void)
+export type GenesisPatch = DeepPartial<Genesis> | ((genesis: Genesis) => Genesis | void)
 
 /** Scalar TOML value supported by the typed config patcher. */
 export type TomlPrimitive = string | number | boolean

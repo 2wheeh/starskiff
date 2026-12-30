@@ -1,130 +1,143 @@
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import readline from 'node:readline';
-import { setTimeout as sleep } from 'node:timers/promises';
-import { stripVTControlCharacters } from 'node:util';
-import { stringify } from 'smol-toml';
-import { x, type Output } from 'tinyexec';
-import { define } from '../instance/define.js';
-import type { Instance as CosmosInstance } from '../cosmos/types.js';
-import { assertValidPort } from '../ports.js';
-import { createProcess, type Process } from '../runtime/process.js';
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import readline from 'node:readline'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { stripVTControlCharacters } from 'node:util'
+import { stringify } from 'smol-toml'
+import { x, type Output } from 'tinyexec'
+import { define } from '../instance/define.js'
+import type { Instance as CosmosInstance } from '../cosmos/types.js'
+import { assertValidPort } from '../ports.js'
+import { createProcess, type Process } from '../runtime/process.js'
 
 export type HermesParameters = {
   /** Path to the hermes binary. @default "hermes" */
-  binary?: string;
+  binary?: string
   /** IBC channel pairs to relay. Each tuple is [chain, chain]. */
-  channels: [CosmosInstance, CosmosInstance][];
+  channels: [CosmosInstance, CosmosInstance][]
   /** Mnemonic for the relayer account (must be funded on all chains). */
-  mnemonic: string;
+  mnemonic: string
   /** Gas price amount. @default "0.025" */
-  gasPrice?: string;
+  gasPrice?: string
   /** Telemetry port. @default 3001 */
-  telemetryPort?: number;
+  telemetryPort?: number
   /** Enable verbose Hermes setup logs. @default false */
-  debug?: boolean;
+  debug?: boolean
   /** Timeout for each Hermes command in milliseconds. @default 300000 (600000 in CI) */
-  commandTimeoutMs?: number;
+  commandTimeoutMs?: number
   /** Number of retries for setup commands. @default 0 (2 in CI) */
-  commandRetries?: number;
+  commandRetries?: number
   /** Delay between retries in milliseconds. @default 5000 */
-  commandRetryDelayMs?: number;
+  commandRetryDelayMs?: number
   /** Grace delay in milliseconds after Hermes logs startup before resolving ready. @default 2000 */
-  readyGraceMs?: number;
-};
+  readyGraceMs?: number
+}
 
-type HandshakeType = 'connection' | 'channel';
-type HandshakeCounts = { init: number; try: number; ack: number; confirm: number };
+type HandshakeType = 'connection' | 'channel'
+type HandshakeCounts = { init: number; try: number; ack: number; confirm: number }
 
 type HermesAttempt = {
-  homeDir: string;
-  processManager: Process;
-  activeSetup: Promise<unknown> | undefined;
-  readinessTimer: ReturnType<typeof setTimeout> | undefined;
-  cleanupOperation: Promise<void> | undefined;
-  cleanup(): Promise<void>;
-};
+  homeDir: string
+  processManager: Process
+  activeSetup: Promise<unknown> | undefined
+  readinessTimer: ReturnType<typeof setTimeout> | undefined
+  cleanupOperation: Promise<void> | undefined
+  cleanup(): Promise<void>
+}
 
 function isStreamingCommand(args: string[]): args is ['create', HandshakeType, ...string[]] {
-  return args[0] === 'create' && (args[1] === 'connection' || args[1] === 'channel');
+  return args[0] === 'create' && (args[1] === 'connection' || args[1] === 'channel')
 }
 
 function extractMatches(input: string, pattern: RegExp): string[] {
-  return [...new Set(input.match(pattern) ?? [])];
+  return [...new Set(input.match(pattern) ?? [])]
 }
 
-function parseHandshakeProgress(line: string, handshakeType: HandshakeType): keyof HandshakeCounts | undefined {
-  const match = line.match(/Open(Init|Try|Ack|Confirm)(Connection|Channel)/);
-  if (!match || match[2].toLowerCase() !== handshakeType) return undefined;
-  return match[1].toLowerCase() as keyof HandshakeCounts;
+function parseHandshakeProgress(
+  line: string,
+  handshakeType: HandshakeType,
+): keyof HandshakeCounts | undefined {
+  const match = line.match(/Open(Init|Try|Ack|Confirm)(Connection|Channel)/)
+  if (!match || match[2].toLowerCase() !== handshakeType) return undefined
+  return match[1].toLowerCase() as keyof HandshakeCounts
 }
 
 function tailSummary(text: string): string {
-  return text.trim().split('\n').slice(-3).join(' | ');
+  return text.trim().split('\n').slice(-3).join(' | ')
 }
 
 function hasToken(text: string, token: string): boolean {
-  const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`(?<![A-Za-z0-9_-])${escaped}(?![A-Za-z0-9_-])`).test(text);
+  const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(?<![A-Za-z0-9_-])${escaped}(?![A-Za-z0-9_-])`).test(text)
 }
 
 function parseGasPrice(gasPrice: string): number {
-  const trimmed = gasPrice.trim();
-  const value = Number(trimmed);
+  const trimmed = gasPrice.trim()
+  const value = Number(trimmed)
   if (trimmed === '' || !Number.isFinite(value) || value < 0) {
-    throw new Error(`Invalid Hermes gasPrice "${gasPrice}": expected a non-negative finite number.`);
+    throw new Error(`Invalid Hermes gasPrice "${gasPrice}": expected a non-negative finite number.`)
   }
-  return value;
+  return value
 }
 
-function validateUniqueChains(chains: readonly CosmosInstance[], contextLabel: string): CosmosInstance[] {
+function validateUniqueChains(
+  chains: readonly CosmosInstance[],
+  contextLabel: string,
+): CosmosInstance[] {
   if (!Array.isArray(chains) || chains.length === 0) {
-    throw new Error(`hermes: ${contextLabel} must contain at least one chain.`);
+    throw new Error(`hermes: ${contextLabel} must contain at least one chain.`)
   }
-  const seenByChainId = new Map<string, CosmosInstance>();
+  const seenByChainId = new Map<string, CosmosInstance>()
   for (const chain of chains) {
     if (!chain || typeof chain !== 'object') {
-      throw new Error('hermes: each chain entry must be a Cosmos instance.');
+      throw new Error('hermes: each chain entry must be a Cosmos instance.')
     }
     if (typeof chain.chainId !== 'string' || chain.chainId.trim() === '') {
-      throw new Error('hermes: chain must have a non-empty chainId.');
+      throw new Error('hermes: chain must have a non-empty chainId.')
     }
     if (chain.chainId !== chain.chainId.trim()) {
-      throw new Error(`hermes: chainId "${chain.chainId}" cannot contain leading or trailing whitespace.`);
+      throw new Error(
+        `hermes: chainId "${chain.chainId}" cannot contain leading or trailing whitespace.`,
+      )
     }
-    const existing = seenByChainId.get(chain.chainId);
+    const existing = seenByChainId.get(chain.chainId)
     if (existing !== undefined && existing !== chain) {
       throw new Error(
         `hermes: duplicate chainId "${chain.chainId}" across distinct chain instances.`,
-      );
+      )
     }
-    seenByChainId.set(chain.chainId, chain);
+    seenByChainId.set(chain.chainId, chain)
   }
-  return [...seenByChainId.values()];
+  return [...seenByChainId.values()]
 }
 
 function validateChannels(channels: [CosmosInstance, CosmosInstance][]): void {
   if (!Array.isArray(channels) || channels.length === 0) {
-    throw new Error('hermes: "channels" must contain at least one [chainA, chainB] pair.');
+    throw new Error('hermes: "channels" must contain at least one [chainA, chainB] pair.')
   }
   for (const pair of channels) {
-    if (!Array.isArray(pair) || pair.length !== 2 || !pair[0] || !pair[1] || typeof pair[0] !== 'object' || typeof pair[1] !== 'object') {
-      throw new Error('hermes: each entry in "channels" must be a [chainA, chainB] pair.');
+    if (
+      !Array.isArray(pair) ||
+      pair.length !== 2 ||
+      !pair[0] ||
+      !pair[1] ||
+      typeof pair[0] !== 'object' ||
+      typeof pair[1] !== 'object'
+    ) {
+      throw new Error('hermes: each entry in "channels" must be a [chainA, chainB] pair.')
     }
-    const [chainA, chainB] = pair;
+    const [chainA, chainB] = pair
     const sameNonEmptyChainId =
       typeof chainA.chainId === 'string' &&
       typeof chainB.chainId === 'string' &&
       chainA.chainId.trim() !== '' &&
-      chainA.chainId.trim() === chainB.chainId.trim();
+      chainA.chainId.trim() === chainB.chainId.trim()
     if (chainA === chainB || sameNonEmptyChainId) {
-      throw new Error(
-        `hermes: channel pair cannot relay chain "${chainA.chainId}" to itself.`,
-      );
+      throw new Error(`hermes: channel pair cannot relay chain "${chainA.chainId}" to itself.`)
     }
   }
-  validateUniqueChains(channels.flat(), '"channels"');
+  validateUniqueChains(channels.flat(), '"channels"')
 }
 
 /**
@@ -157,19 +170,24 @@ export const hermes = define((parameters: HermesParameters) => {
     commandRetries = process.env.CI ? 2 : 0,
     commandRetryDelayMs = 5_000,
     readyGraceMs = 2_000,
-  } = parameters;
+  } = parameters
 
-  validateChannels(channels);
-  parseGasPrice(gasPrice);
-  assertValidPort('telemetryPort', telemetryPort);
+  validateChannels(channels)
+  parseGasPrice(gasPrice)
+  assertValidPort('telemetryPort', telemetryPort)
   if (typeof readyGraceMs !== 'number' || !Number.isFinite(readyGraceMs) || readyGraceMs < 0) {
-    throw new Error(`Invalid Hermes readyGraceMs "${readyGraceMs}": expected a non-negative finite number.`);
+    throw new Error(
+      `Invalid Hermes readyGraceMs "${readyGraceMs}": expected a non-negative finite number.`,
+    )
   }
 
-  const channelPairs: [CosmosInstance, CosmosInstance][] = channels.map(([chainA, chainB]) => [chainA, chainB]);
-  const uniqueChains = [...new Set(channelPairs.flat())];
-  const name = 'hermes';
-  let activeAttempt: HermesAttempt | undefined;
+  const channelPairs: [CosmosInstance, CosmosInstance][] = channels.map(([chainA, chainB]) => [
+    chainA,
+    chainB,
+  ])
+  const uniqueChains = [...new Set(channelPairs.flat())]
+  const name = 'hermes'
+  let activeAttempt: HermesAttempt | undefined
 
   function createAttempt(): HermesAttempt {
     const attempt: HermesAttempt = {
@@ -179,25 +197,33 @@ export const hermes = define((parameters: HermesParameters) => {
       readinessTimer: undefined,
       cleanupOperation: undefined,
       cleanup() {
-        if (attempt.cleanupOperation) return attempt.cleanupOperation;
+        if (attempt.cleanupOperation) return attempt.cleanupOperation
 
         attempt.cleanupOperation = (async () => {
           if (attempt.readinessTimer) {
-            clearTimeout(attempt.readinessTimer);
-            attempt.readinessTimer = undefined;
+            clearTimeout(attempt.readinessTimer)
+            attempt.readinessTimer = undefined
           }
-          await attempt.activeSetup?.catch(() => {});
-          try { await attempt.processManager.stop(); } catch { /* best-effort */ }
-          if (activeAttempt === attempt) activeAttempt = undefined;
-          try { fs.rmSync(attempt.homeDir, { recursive: true, force: true }); } catch { /* best-effort */ }
+          await attempt.activeSetup?.catch(() => {})
+          try {
+            await attempt.processManager.stop()
+          } catch {
+            /* best-effort */
+          }
+          if (activeAttempt === attempt) activeAttempt = undefined
+          try {
+            fs.rmSync(attempt.homeDir, { recursive: true, force: true })
+          } catch {
+            /* best-effort */
+          }
         })().finally(() => {
-          attempt.cleanupOperation = undefined;
-        });
+          attempt.cleanupOperation = undefined
+        })
 
-        return attempt.cleanupOperation;
+        return attempt.cleanupOperation
       },
-    };
-    return attempt;
+    }
+    return attempt
   }
 
   return {
@@ -206,47 +232,59 @@ export const hermes = define((parameters: HermesParameters) => {
     port: telemetryPort,
 
     async start({ emitter, signal, setStartDiagnostics }) {
-      const attempt = createAttempt();
-      activeAttempt = attempt;
-      const { homeDir } = attempt;
+      const attempt = createAttempt()
+      activeAttempt = attempt
+      const { homeDir } = attempt
 
       const checkActive = () => {
-        signal.throwIfAborted();
+        signal.throwIfAborted()
         if (activeAttempt !== attempt) {
-          throw new Error(`Start attempt for "${name}" was superseded.`);
+          throw new Error(`Start attempt for "${name}" was superseded.`)
         }
-      };
+      }
 
       try {
-        setStartDiagnostics({ phase: 'relayer configuration' });
-        const configPath = path.join(homeDir, 'config.toml');
-        const log = (message: string) => emitter.emit('message', `[hermes-setup] ${message}\n`);
-        const debugLog = (message: string) => { if (debug) log(message); };
+        setStartDiagnostics({ phase: 'relayer configuration' })
+        const configPath = path.join(homeDir, 'config.toml')
+        const log = (message: string) => emitter.emit('message', `[hermes-setup] ${message}\n`)
+        const debugLog = (message: string) => {
+          if (debug) log(message)
+        }
 
         // 1. Write config (derive URLs from chain instances)
-        fs.writeFileSync(configPath, generateHermesConfig({ chains: uniqueChains, gasPrice, telemetryPort }));
-        debugLog(`wrote config: ${configPath}`);
+        fs.writeFileSync(
+          configPath,
+          generateHermesConfig({ chains: uniqueChains, gasPrice, telemetryPort }),
+        )
+        debugLog(`wrote config: ${configPath}`)
 
-        const execCommand = async (args: string[], attemptIndex: number, retries: number): Promise<string> => {
-          checkActive();
+        const execCommand = async (
+          args: string[],
+          attemptIndex: number,
+          retries: number,
+        ): Promise<string> => {
+          checkActive()
 
-          const handshakeType = isStreamingCommand(args) ? args[1] : undefined;
-          const counts: HandshakeCounts = { init: 0, try: 0, ack: 0, confirm: 0 };
-          let lastStep: string | undefined;
+          const handshakeType = isStreamingCommand(args) ? args[1] : undefined
+          const counts: HandshakeCounts = { init: 0, try: 0, ack: 0, confirm: 0 }
+          let lastStep: string | undefined
 
           const recordProgress = (rawLine: string) => {
-            if (!handshakeType) return;
-            const step = parseHandshakeProgress(stripVTControlCharacters(rawLine).trim(), handshakeType);
-            if (!step) return;
-            counts[step] += 1;
-            lastStep = step[0].toUpperCase() + step.slice(1);
+            if (!handshakeType) return
+            const step = parseHandshakeProgress(
+              stripVTControlCharacters(rawLine).trim(),
+              handshakeType,
+            )
+            if (!step) return
+            counts[step] += 1
+            lastStep = step[0].toUpperCase() + step.slice(1)
             log(
               `progress: ${handshakeType} handshake ${lastStep} ` +
                 `(init=${counts.init}, try=${counts.try}, ack=${counts.ack}, confirm=${counts.confirm})`,
-            );
-          };
+            )
+          }
 
-          const commandSignal = AbortSignal.any([signal, AbortSignal.timeout(commandTimeoutMs)]);
+          const commandSignal = AbortSignal.any([signal, AbortSignal.timeout(commandTimeoutMs)])
           const child = x(binary, ['--config', configPath, ...args], {
             nodePath: false,
             nodeOptions: {
@@ -254,114 +292,120 @@ export const hermes = define((parameters: HermesParameters) => {
               signal: commandSignal,
               killSignal: 'SIGKILL',
             },
-          });
+          })
 
-          const readers: readline.Interface[] = [];
+          const readers: readline.Interface[] = []
           if (handshakeType && child.process) {
             for (const stream of [child.process.stdout, child.process.stderr]) {
-              if (!stream) continue;
-              const rl = readline.createInterface({ input: stream, crlfDelay: Number.POSITIVE_INFINITY });
-              rl.on('line', recordProgress);
-              readers.push(rl);
+              if (!stream) continue
+              const rl = readline.createInterface({
+                input: stream,
+                crlfDelay: Number.POSITIVE_INFINITY,
+              })
+              rl.on('line', recordProgress)
+              readers.push(rl)
             }
           }
 
-          let drainTimer: ReturnType<typeof setTimeout> | undefined;
-          let exited = false;
-          const proc = child.process;
+          let drainTimer: ReturnType<typeof setTimeout> | undefined
+          let exited = false
+          const proc = child.process
           const armDrainTimer = () => {
-            if (drainTimer || !proc) return;
+            if (drainTimer || !proc) return
             drainTimer = setTimeout(() => {
-              proc.stdout?.destroy();
-              proc.stderr?.destroy();
-            }, 50);
-            drainTimer.unref();
-          };
+              proc.stdout?.destroy()
+              proc.stderr?.destroy()
+            }, 50)
+            drainTimer.unref()
+          }
           const onAbort = () => {
             if (exited) {
-              armDrainTimer();
+              armDrainTimer()
             }
-          };
-          commandSignal.addEventListener('abort', onAbort, { once: true });
+          }
+          commandSignal.addEventListener('abort', onAbort, { once: true })
           const setupExited = proc
             ? new Promise<void>((done) => {
                 proc.once('exit', () => {
-                  exited = true;
-                  done();
+                  exited = true
+                  done()
                   if (commandSignal.aborted) {
-                    armDrainTimer();
+                    armDrainTimer()
                   }
-                });
-                proc.once('error', () => { if (proc.pid === undefined) done(); });
+                })
+                proc.once('error', () => {
+                  if (proc.pid === undefined) done()
+                })
               })
-            : Promise.resolve();
-          attempt.activeSetup = setupExited;
+            : Promise.resolve()
+          attempt.activeSetup = setupExited
 
-          let result: Output;
+          let result: Output
           try {
-            result = await child;
+            result = await child
           } catch (error) {
-            checkActive();
-            const detail = error instanceof Error ? error.message : String(error);
+            checkActive()
+            const detail = error instanceof Error ? error.message : String(error)
             throw new Error(
               `hermes ${args.join(' ')} failed (attempt ${attemptIndex + 1}/${retries + 1}): ${detail}`,
               { cause: error },
-            );
+            )
           } finally {
-            clearTimeout(drainTimer);
-            commandSignal.removeEventListener('abort', onAbort);
-            for (const rl of readers) rl.close();
-            if (attempt.activeSetup === setupExited) attempt.activeSetup = undefined;
+            clearTimeout(drainTimer)
+            commandSignal.removeEventListener('abort', onAbort)
+            for (const rl of readers) rl.close()
+            if (attempt.activeSetup === setupExited) attempt.activeSetup = undefined
             if (handshakeType && !signal.aborted) {
               log(
                 `summary: ${handshakeType} handshake ` +
                   `init=${counts.init}, try=${counts.try}, ack=${counts.ack}, confirm=${counts.confirm}, ` +
                   `last=${lastStep ?? 'none'}`,
-              );
+              )
             }
           }
 
-          checkActive();
+          checkActive()
           if (commandSignal.aborted) {
             throw new Error(
               `hermes ${args.join(' ')} timed out while draining output (attempt ${attemptIndex + 1}/${retries + 1})`,
-            );
+            )
           }
           if (result.exitCode !== 0 || child.signalCode !== null) {
             throw new Error(
               `hermes ${args.join(' ')} failed (exit ${result.exitCode ?? null}, signal ${child.signalCode}, attempt ${attemptIndex + 1}/${retries + 1}):\n${result.stderr}\n${result.stdout}`,
-            );
+            )
           }
 
-          return result.stdout + result.stderr;
-        };
+          return result.stdout + result.stderr
+        }
 
         const run = async (args: string[], retries = commandRetries) => {
-          let lastError: Error | undefined;
-          const announce = debug || isStreamingCommand(args);
-          setStartDiagnostics({ phase: 'relayer setup', command: [binary, ...args].join(' ') });
+          let lastError: Error | undefined
+          const announce = debug || isStreamingCommand(args)
+          setStartDiagnostics({ phase: 'relayer setup', command: [binary, ...args].join(' ') })
 
           for (let attemptIndex = 0; attemptIndex <= retries; attemptIndex++) {
-            checkActive();
-            if (announce) log(`run: hermes ${args.join(' ')} (attempt ${attemptIndex + 1}/${retries + 1})`);
+            checkActive()
+            if (announce)
+              log(`run: hermes ${args.join(' ')} (attempt ${attemptIndex + 1}/${retries + 1})`)
             try {
-              const output = await execCommand(args, attemptIndex, retries);
-              if (announce) log(`ok: hermes ${args.join(' ')}`);
-              return output;
+              const output = await execCommand(args, attemptIndex, retries)
+              if (announce) log(`ok: hermes ${args.join(' ')}`)
+              return output
             } catch (error) {
-              checkActive();
-              lastError = error as Error;
-              const message = tailSummary(lastError.message);
-              if (message) log(`failed: hermes ${args.join(' ')} => ${message}`);
+              checkActive()
+              lastError = error as Error
+              const message = tailSummary(lastError.message)
+              if (message) log(`failed: hermes ${args.join(' ')} => ${message}`)
             }
 
             if (attemptIndex < retries) {
-              await sleep(commandRetryDelayMs, undefined, { signal });
+              await sleep(commandRetryDelayMs, undefined, { signal })
             }
           }
 
-          throw lastError;
-        };
+          throw lastError
+        }
 
         const findOpenCandidate = async (
           listArgs: string[],
@@ -370,176 +414,254 @@ export const hermes = define((parameters: HermesParameters) => {
           identifiers: string[],
         ) => {
           try {
-            const out = await run(listArgs, 0);
+            const out = await run(listArgs, 0)
             for (const candidate of extractMatches(out, pattern).reverse()) {
-              const details = await run(endArgs(candidate), 0);
-              if (/STATE_OPEN|\bOpen\b|\bOPEN\b/.test(details) && identifiers.every((id) => hasToken(details, id))) {
-                return candidate;
+              const details = await run(endArgs(candidate), 0)
+              if (
+                /STATE_OPEN|\bOpen\b|\bOPEN\b/.test(details) &&
+                identifiers.every((id) => hasToken(details, id))
+              ) {
+                return candidate
               }
             }
           } catch {
-            checkActive();
+            checkActive()
           }
-          return undefined;
-        };
+          return undefined
+        }
 
         // 2. Add relayer key to all chains
-        const mnemonicFile = path.join(homeDir, 'mnemonic.txt');
-        fs.writeFileSync(mnemonicFile, mnemonic);
-        debugLog(`wrote mnemonic file: ${mnemonicFile}`);
+        const mnemonicFile = path.join(homeDir, 'mnemonic.txt')
+        fs.writeFileSync(mnemonicFile, mnemonic)
+        debugLog(`wrote mnemonic file: ${mnemonicFile}`)
 
         for (const chain of uniqueChains) {
-          debugLog(`adding key for chain ${chain.chainId}`);
-          await run(['keys', 'add', '--chain', chain.chainId, '--mnemonic-file', mnemonicFile, '--hd-path', chain.derivation.hdPath, '--overwrite']);
+          debugLog(`adding key for chain ${chain.chainId}`)
+          await run([
+            'keys',
+            'add',
+            '--chain',
+            chain.chainId,
+            '--mnemonic-file',
+            mnemonicFile,
+            '--hd-path',
+            chain.derivation.hdPath,
+            '--overwrite',
+          ])
         }
 
         // 3. Verify chains are reachable
-        debugLog('running health-check');
-        await run(['health-check']);
+        debugLog('running health-check')
+        await run(['health-check'])
 
         // 4. Create clients, connection, and channel for each pair
         for (const [chainA, chainB] of channelPairs) {
-          debugLog(`creating client on ${chainA.chainId} -> ${chainB.chainId}`);
-          const clientAOutput = await run(['create', 'client', '--host-chain', chainA.chainId, '--reference-chain', chainB.chainId]);
-          debugLog(`creating client on ${chainB.chainId} -> ${chainA.chainId}`);
-          const clientBOutput = await run(['create', 'client', '--host-chain', chainB.chainId, '--reference-chain', chainA.chainId]);
+          debugLog(`creating client on ${chainA.chainId} -> ${chainB.chainId}`)
+          const clientAOutput = await run([
+            'create',
+            'client',
+            '--host-chain',
+            chainA.chainId,
+            '--reference-chain',
+            chainB.chainId,
+          ])
+          debugLog(`creating client on ${chainB.chainId} -> ${chainA.chainId}`)
+          const clientBOutput = await run([
+            'create',
+            'client',
+            '--host-chain',
+            chainB.chainId,
+            '--reference-chain',
+            chainA.chainId,
+          ])
 
-          const clientAId = clientAOutput.match(/07-tendermint-\d+/g)?.at(-1);
-          const clientBId = clientBOutput.match(/07-tendermint-\d+/g)?.at(-1);
+          const clientAId = clientAOutput.match(/07-tendermint-\d+/g)?.at(-1)
+          const clientBId = clientBOutput.match(/07-tendermint-\d+/g)?.at(-1)
           if (!clientAId || !clientBId) {
-            log(`client creation failed — a: ${clientAId ?? 'not found'}, b: ${clientBId ?? 'not found'}`);
-            log(`clientA output: ${tailSummary(clientAOutput)}`);
-            log(`clientB output: ${tailSummary(clientBOutput)}`);
-            throw new Error(`Failed to create IBC clients for ${chainA.chainId} <-> ${chainB.chainId}`);
+            log(
+              `client creation failed — a: ${clientAId ?? 'not found'}, b: ${clientBId ?? 'not found'}`,
+            )
+            log(`clientA output: ${tailSummary(clientAOutput)}`)
+            log(`clientB output: ${tailSummary(clientBOutput)}`)
+            throw new Error(
+              `Failed to create IBC clients for ${chainA.chainId} <-> ${chainB.chainId}`,
+            )
           }
-          debugLog(`client ids: a=${clientAId}, b=${clientBId}`);
+          debugLog(`client ids: a=${clientAId}, b=${clientBId}`)
 
-          let connectionId: string | undefined;
+          let connectionId: string | undefined
           try {
-            log(`creating connection ${chainA.chainId} <-> ${chainB.chainId}`);
+            log(`creating connection ${chainA.chainId} <-> ${chainB.chainId}`)
             const connectionOutput = await run(
-              ['create', 'connection', '--a-chain', chainA.chainId, '--a-client', clientAId, '--b-client', clientBId],
+              [
+                'create',
+                'connection',
+                '--a-chain',
+                chainA.chainId,
+                '--a-client',
+                clientAId,
+                '--b-client',
+                clientBId,
+              ],
               Math.max(commandRetries, 1),
-            );
-            connectionId = extractMatches(connectionOutput, /connection-\d+/g)[0];
-            log(`connection id: ${connectionId ?? 'unknown'}`);
+            )
+            connectionId = extractMatches(connectionOutput, /connection-\d+/g)[0]
+            log(`connection id: ${connectionId ?? 'unknown'}`)
           } catch (error) {
-            checkActive();
-            log('create connection failed, trying to reuse existing connection');
+            checkActive()
+            log('create connection failed, trying to reuse existing connection')
             connectionId = await findOpenCandidate(
-              ['query', 'connections', '--chain', chainA.chainId, '--counterparty-chain', chainB.chainId, '--verbose'],
+              [
+                'query',
+                'connections',
+                '--chain',
+                chainA.chainId,
+                '--counterparty-chain',
+                chainB.chainId,
+                '--verbose',
+              ],
               /connection-\d+/g,
               (id) => ['query', 'connection', 'end', '--chain', chainA.chainId, '--connection', id],
               [clientAId, clientBId],
-            );
-            if (connectionId) log(`reused connection id: ${connectionId}`);
-            else throw error;
+            )
+            if (connectionId) log(`reused connection id: ${connectionId}`)
+            else throw error
           }
 
-          const targetConnection = connectionId ?? 'connection-0';
-          log(`creating channel on connection ${targetConnection}`);
+          const targetConnection = connectionId ?? 'connection-0'
+          log(`creating channel on connection ${targetConnection}`)
           try {
             await run(
-              ['create', 'channel', '--a-chain', chainA.chainId, '--a-connection', targetConnection, '--a-port', 'transfer', '--b-port', 'transfer'],
+              [
+                'create',
+                'channel',
+                '--a-chain',
+                chainA.chainId,
+                '--a-connection',
+                targetConnection,
+                '--a-port',
+                'transfer',
+                '--b-port',
+                'transfer',
+              ],
               Math.max(commandRetries, 1),
-            );
+            )
           } catch (error) {
-            checkActive();
-            log('create channel failed, trying to reuse existing channel');
+            checkActive()
+            log('create channel failed, trying to reuse existing channel')
             const channelId = await findOpenCandidate(
-              ['query', 'channels', '--chain', chainA.chainId, '--counterparty-chain', chainB.chainId, '--show-counterparty', '--verbose'],
+              [
+                'query',
+                'channels',
+                '--chain',
+                chainA.chainId,
+                '--counterparty-chain',
+                chainB.chainId,
+                '--show-counterparty',
+                '--verbose',
+              ],
               /channel-\d+/g,
-              (id) => ['query', 'channel', 'end', '--chain', chainA.chainId, '--port', 'transfer', '--channel', id],
+              (id) => [
+                'query',
+                'channel',
+                'end',
+                '--chain',
+                chainA.chainId,
+                '--port',
+                'transfer',
+                '--channel',
+                id,
+              ],
               [targetConnection, 'transfer'],
-            );
-            if (channelId) log(`reused channel id: ${channelId}`);
-            else throw error;
+            )
+            if (channelId) log(`reused channel id: ${channelId}`)
+            else throw error
           }
         }
-        log('all channels ready, starting relayer');
+        log('all channels ready, starting relayer')
 
         // 5. Start relaying
-        checkActive();
-        setStartDiagnostics({ phase: 'relayer readiness check', command: `${binary} start` });
+        checkActive()
+        setStartDiagnostics({ phase: 'relayer readiness check', command: `${binary} start` })
         return await attempt.processManager.start(binary, ['--config', configPath, 'start'], {
           emitter,
           signal,
           resolver({ process: proc, resolve, reject }) {
-            let settled = false;
-            let readyDetected = false;
+            let settled = false
+            let readyDetected = false
 
             const finish = () => {
-              settled = true;
+              settled = true
               if (attempt.readinessTimer) {
-                clearTimeout(attempt.readinessTimer);
-                attempt.readinessTimer = undefined;
+                clearTimeout(attempt.readinessTimer)
+                attempt.readinessTimer = undefined
               }
-              proc.process?.stdout?.off('data', check);
-              proc.process?.stderr?.off('data', check);
-              signal.removeEventListener('abort', onAbort);
-            };
+              proc.process?.stdout?.off('data', check)
+              proc.process?.stderr?.off('data', check)
+              signal.removeEventListener('abort', onAbort)
+            }
 
             const onAbort = () => {
-              if (settled) return;
-              finish();
-              void reject(signal.reason instanceof Error ? signal.reason.message : 'aborted');
-            };
-            signal.addEventListener('abort', onAbort, { once: true });
+              if (settled) return
+              finish()
+              void reject(signal.reason instanceof Error ? signal.reason.message : 'aborted')
+            }
+            signal.addEventListener('abort', onAbort, { once: true })
 
             const check = (data: Buffer) => {
-              if (settled || readyDetected) return;
-              const msg = data.toString();
+              if (settled || readyDetected) return
+              const msg = data.toString()
               if (msg.includes('Hermes has started') || msg.includes('spawning supervisor')) {
-                readyDetected = true;
+                readyDetected = true
                 attempt.readinessTimer = setTimeout(() => {
-                  if (settled) return;
-                  finish();
-                  resolve();
-                }, readyGraceMs);
+                  if (settled) return
+                  finish()
+                  resolve()
+                }, readyGraceMs)
               }
-            };
+            }
 
-            proc.process?.stdout?.on('data', check);
-            proc.process?.stderr?.on('data', check);
+            proc.process?.stdout?.on('data', check)
+            proc.process?.stderr?.on('data', check)
             proc.process?.on('exit', (code: number | null) => {
-              if (settled) return;
-              finish();
-              void reject(`hermes exited with code ${code}`);
-            });
+              if (settled) return
+              finish()
+              void reject(`hermes exited with code ${code}`)
+            })
           },
-        });
+        })
       } catch (error) {
-        await attempt.cleanup();
-        throw error;
+        await attempt.cleanup()
+        throw error
       }
     },
 
     async stop() {
-      await activeAttempt?.cleanup();
+      await activeAttempt?.cleanup()
     },
-  };
-});
+  }
+})
 
 /** Generates a Hermes `config.toml` document for the supplied chain instances. */
 export function generateHermesConfig(opts: {
-  chains: CosmosInstance[];
-  gasPrice: string;
-  telemetryPort: number;
+  chains: CosmosInstance[]
+  gasPrice: string
+  telemetryPort: number
 }): string {
-  const price = parseGasPrice(opts.gasPrice);
-  assertValidPort('telemetryPort', opts.telemetryPort);
-  const uniqueChains = validateUniqueChains(opts.chains, '"chains"');
+  const price = parseGasPrice(opts.gasPrice)
+  assertValidPort('telemetryPort', opts.telemetryPort)
+  const uniqueChains = validateUniqueChains(opts.chains, '"chains"')
 
   for (const chain of uniqueChains) {
     if (!Number.isSafeInteger(chain.port) || chain.port < 1 || chain.port > 65535) {
       throw new Error(
         `hermes: chain "${chain.chainId}" has no assigned RPC port (got ${chain.port}) — call \`await chain.start()\` first or pass \`ports.rpc\` explicitly.`,
-      );
+      )
     }
     if (!Number.isSafeInteger(chain.grpcPort) || chain.grpcPort < 1 || chain.grpcPort > 65535) {
       throw new Error(
         `hermes: chain "${chain.chainId}" has no assigned gRPC port (got ${chain.grpcPort}) — call \`await chain.start()\` first or pass \`ports.grpc\` explicitly.`,
-      );
+      )
     }
   }
 
@@ -554,16 +676,19 @@ export function generateHermesConfig(opts: {
     rest: { enabled: false, host: '127.0.0.1', port: 3000 },
     telemetry: { enabled: false, host: '127.0.0.1', port: opts.telemetryPort },
     chains: uniqueChains.map((chain) => {
-      const { type: derivation, pkTypeUrl } = chain.derivation;
+      const { type: derivation, pkTypeUrl } = chain.derivation
       if (derivation !== 'cosmos' && derivation !== 'ethermint') {
         throw new Error(
           `hermes: unsupported derivation type "${derivation}" for chain "${chain.chainId}"; Hermes only supports "cosmos" and "ethermint".`,
-        );
+        )
       }
-      if (derivation === 'ethermint' && (typeof pkTypeUrl !== 'string' || pkTypeUrl.trim() === '')) {
+      if (
+        derivation === 'ethermint' &&
+        (typeof pkTypeUrl !== 'string' || pkTypeUrl.trim() === '')
+      ) {
         throw new Error(
           `hermes: chain "${chain.chainId}" uses ethermint derivation without pkTypeUrl.`,
-        );
+        )
       }
 
       return {
@@ -571,7 +696,11 @@ export function generateHermesConfig(opts: {
         type: 'CosmosSdk',
         rpc_addr: `http://${chain.host}:${chain.port}`,
         grpc_addr: `http://${chain.host}:${chain.grpcPort}`,
-        event_source: { mode: 'push', url: `ws://${chain.host}:${chain.port}/websocket`, batch_delay: '500ms' },
+        event_source: {
+          mode: 'push',
+          url: `ws://${chain.host}:${chain.port}/websocket`,
+          batch_delay: '500ms',
+        },
         account_prefix: chain.prefix,
         key_name: 'relayer',
         store_prefix: 'ibc',
@@ -591,7 +720,7 @@ export function generateHermesConfig(opts: {
           derivation === 'ethermint'
             ? { derivation: 'ethermint', proto_type: { pk_type: pkTypeUrl } }
             : { derivation: 'cosmos' },
-      };
+      }
     }),
-  });
+  })
 }

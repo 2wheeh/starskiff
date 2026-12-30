@@ -6,9 +6,7 @@ import { Instance } from '../src/index.js'
 
 // config/images.json lives at the repo root, one level above the package.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const manifest = JSON.parse(
-  readFileSync(path.join(repoRoot, 'config', 'images.json'), 'utf8'),
-) as {
+const manifest = JSON.parse(readFileSync(path.join(repoRoot, 'config', 'images.json'), 'utf8')) as {
   images: {
     name: string
     repo: string

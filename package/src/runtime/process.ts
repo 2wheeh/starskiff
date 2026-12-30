@@ -48,11 +48,7 @@ function hasExited(proc: ChildProcess): boolean {
 }
 
 /** Sends SIGTERM, escalating to SIGKILL if the process hasn't exited within gracePeriodMs. */
-async function terminate(
-  proc: ChildProcess,
-  terminated: Promise<void>,
-  gracePeriodMs: number,
-) {
+async function terminate(proc: ChildProcess, terminated: Promise<void>, gracePeriodMs: number) {
   if (hasExited(proc) || proc.pid === undefined) return
 
   proc.kill('SIGTERM')

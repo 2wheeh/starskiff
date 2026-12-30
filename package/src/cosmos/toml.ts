@@ -73,7 +73,7 @@ export function patchToml(
   if (missing.length > 0) {
     throw new Error(
       `[starskiff:${binary}] ${path.basename(filePath)}: missing TOML key(s): ${missing.join(', ')} ` +
-      '(SDK config layout may have drifted)',
+        '(SDK config layout may have drifted)',
     )
   }
 

@@ -89,8 +89,8 @@ function validateDerivation(derivation: AccountDerivation): void {
     throw new Error('derivation: "hdPath" must be a non-empty string.')
   }
   if (
-    derivation.pkTypeUrl !== undefined
-    && (typeof derivation.pkTypeUrl !== 'string' || derivation.pkTypeUrl.trim() === '')
+    derivation.pkTypeUrl !== undefined &&
+    (typeof derivation.pkTypeUrl !== 'string' || derivation.pkTypeUrl.trim() === '')
   ) {
     throw new Error('derivation: "pkTypeUrl" must be a non-empty string.')
   }
@@ -196,11 +196,7 @@ type RequiredKeys<T> = T extends unknown
 
 type KnownKeys<T> = T extends unknown
   ? keyof {
-      [K in keyof T as {} extends Record<K, unknown>
-        ? never
-        : K extends number
-          ? `${K}`
-          : K]: never
+      [K in keyof T as {} extends Record<K, unknown> ? never : K extends number ? `${K}` : K]: never
     }
   : never
 
@@ -221,7 +217,9 @@ export type ChainFactory<
     : [parameters: Params, options?: Options]
 ) => CosmosInstance & ExtraInstance) & {
   /** Compose a declarative {@link ChainConfig} preset on top of this chain. */
-  extend(config: ChainConfig & { setup?: never }): ChainFactory<Params, ExtraInstance, Meta, Omitted>
+  extend(
+    config: ChainConfig & { setup?: never },
+  ): ChainFactory<Params, ExtraInstance, Meta, Omitted>
   /** Compose a dynamic {@link Extension} (such as `Evm.cosmos(...)`) on top of this chain. */
   extend<
     ExtraParams extends Record<string, unknown> = {},
@@ -233,7 +231,12 @@ export type ChainFactory<
         : { readonly __omittedParameterRequired: Extract<RequiredKeys<ExtraParams>, Omitted> }) &
       (Extract<KnownKeys<ExtInstance>, KnownKeys<ExtraInstance>> extends never
         ? unknown
-        : { readonly __duplicateInstanceProperty: Extract<KnownKeys<ExtInstance>, KnownKeys<ExtraInstance>> }),
+        : {
+            readonly __duplicateInstanceProperty: Extract<
+              KnownKeys<ExtInstance>,
+              KnownKeys<ExtraInstance>
+            >
+          }),
   ): ChainFactory<
     Params & DistributiveOmit<ExtraParams, Omitted>,
     ExtraInstance & ExtInstance,
@@ -242,15 +245,13 @@ export type ChainFactory<
   >
 } & Meta
 
-type DefaultSourceFor<DefaultImage> =
-  [DefaultImage] extends [string]
-    ? OptionalInstanceSource
-    : InstanceSource
+type DefaultSourceFor<DefaultImage> = [DefaultImage] extends [string]
+  ? OptionalInstanceSource
+  : InstanceSource
 
-type DefaultImageMeta<DefaultImage> =
-  [DefaultImage] extends [string]
-    ? { readonly defaultImage: DefaultImage }
-    : { readonly defaultImage?: undefined }
+type DefaultImageMeta<DefaultImage> = [DefaultImage] extends [string]
+  ? { readonly defaultImage: DefaultImage }
+  : { readonly defaultImage?: undefined }
 
 function buildChainFactory<
   Params extends Record<string, unknown>,
@@ -274,9 +275,7 @@ function buildChainFactory<
 
     for (const key of omittedKeys) {
       if (key in params && params[key] !== undefined) {
-        throw new Error(
-          `${baseOptions.name}: parameter "${key}" is not supported by this chain.`,
-        )
+        throw new Error(`${baseOptions.name}: parameter "${key}" is not supported by this chain.`)
       }
     }
 
@@ -325,7 +324,10 @@ function buildChainFactory<
     const configTomlEntries: TomlPatchEntry[] = []
     const appTomlEntries: TomlPatchEntry[] = []
     const startArgEntries: (string[] | ((context: RuntimeContext) => string[]))[] = []
-    const startArgValidators: ((args: readonly string[], meta: { phase: 'static' | 'resolved'; context: ChainContext }) => void)[] = []
+    const startArgValidators: ((
+      args: readonly string[],
+      meta: { phase: 'static' | 'resolved'; context: ChainContext },
+    ) => void)[] = []
     const runtimeEntries: (RuntimeOptions | ((context: RuntimeContext) => RuntimeOptions))[] = []
     const readinessChecks: ((context: ReadinessContext) => Promise<boolean>)[] = []
     const validatorsChecks: ((context: ChainContext) => void)[] = []
@@ -338,7 +340,8 @@ function buildChainFactory<
       if (spec.genesis?.afterGentx) afterGentx.push(spec.genesis.afterGentx)
       if (spec.genesis?.finalize) postUserGenesis.push(spec.genesis.finalize)
       if (spec.configToml) configTomlEntries.push({ patch: spec.configToml, optional: false })
-      if (spec.optionalConfigToml) configTomlEntries.push({ patch: spec.optionalConfigToml, optional: true })
+      if (spec.optionalConfigToml)
+        configTomlEntries.push({ patch: spec.optionalConfigToml, optional: true })
       if (spec.appToml) appTomlEntries.push({ patch: spec.appToml, optional: false })
       if (spec.optionalAppToml) appTomlEntries.push({ patch: spec.optionalAppToml, optional: true })
       if (spec.startArgs) startArgEntries.push(spec.startArgs)
@@ -368,7 +371,8 @@ function buildChainFactory<
       // single-denom chains follow params.denom automatically.
       const feeDenom = defaultsState.feeDenom ?? denom
       const prefix = params.prefix ?? defaultsState.prefix ?? 'cosmos'
-      const validatorBalance = params.validatorBalance ?? defaultsState.validatorBalance ?? scaled.balance
+      const validatorBalance =
+        params.validatorBalance ?? defaultsState.validatorBalance ?? scaled.balance
       const validatorStake = params.validatorStake ?? defaultsState.validatorStake ?? scaled.stake
       const minimumGasPrices = params.minimumGasPrices ?? defaultsState.minimumGasPrices
       const derivation = derivationOverride
@@ -396,7 +400,7 @@ function buildChainFactory<
       if (!current) {
         throw new Error(
           `Instance "${baseOptions.name}" has no assigned ${label} port yet — ` +
-          `call \`await instance.start()\` first, or pass \`ports.${portName}\` explicitly.`,
+            `call \`await instance.start()\` first, or pass \`ports.${portName}\` explicitly.`,
         )
       }
       return `http://${host}:${current}`
@@ -493,7 +497,8 @@ function buildChainFactory<
     // User-level patches ALWAYS run after chain/extension hooks, before
     // explicit `genesis.finalize` normalizers (e.g. xrplevm initial_height).
     const userGenesisPatch: GenesisPatch | undefined = userPatch?.genesis
-    if (userPatch?.configToml) configTomlEntries.push({ patch: userPatch.configToml, optional: false })
+    if (userPatch?.configToml)
+      configTomlEntries.push({ patch: userPatch.configToml, optional: false })
     if (userPatch?.appToml) appTomlEntries.push({ patch: userPatch.appToml, optional: false })
 
     const derivation = resolveDerivation(defaultsState.derivation, params.derivation)
@@ -539,7 +544,12 @@ function buildChainFactory<
   })
 
   const factory = ((parameters?: Params, options?: Options) =>
-    instanceFactory(parameters as never, options)) as unknown as ChainFactory<Params, ExtraInstance, Meta, Omitted>
+    instanceFactory(parameters as never, options)) as unknown as ChainFactory<
+    Params,
+    ExtraInstance,
+    Meta,
+    Omitted
+  >
 
   factory.extend = (configOrExtension: ChainConfig | Extension<any, any>) => {
     if (!configOrExtension || typeof configOrExtension !== 'object') {
@@ -549,7 +559,11 @@ function buildChainFactory<
     }
     const ext: Extension<any, any> = isExtension(configOrExtension)
       ? configOrExtension
-      : { setup({ plan }) { plan.configure(configOrExtension) } }
+      : {
+          setup({ plan }) {
+            plan.configure(configOrExtension)
+          },
+        }
     return buildChainFactory(baseOptions, [...extensions, ext], meta, defaultImage) as any
   }
 

@@ -10,14 +10,17 @@
  * `extraStake = primaryStake / (4 * extraValidators)`, which holds for any
  * `extraValidators >= 1`.
  */
-export function computeExtraValidatorStake(validatorStake: string, extraValidators: number): bigint {
+export function computeExtraValidatorStake(
+  validatorStake: string,
+  extraValidators: number,
+): bigint {
   if (extraValidators <= 0) return 0n
 
   const stake = BigInt(validatorStake) / (4n * BigInt(extraValidators))
   if (stake < 1n) {
     throw new Error(
       `extraValidators=${extraValidators} is too large for validatorStake=${validatorStake}: ` +
-      `computed per-validator stake rounds to 0. Increase validatorStake or reduce extraValidators.`,
+        `computed per-validator stake rounds to 0. Increase validatorStake or reduce extraValidators.`,
     )
   }
   return stake

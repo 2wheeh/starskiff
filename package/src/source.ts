@@ -21,6 +21,4 @@ export type InstanceSource = ImageInstanceSource | BinaryInstanceSource
  * An optional runtime source override for an instance with a built-in source.
  * Omitting both fields selects that definition's default source.
  */
-export type OptionalInstanceSource =
-  | InstanceSource
-  | { image?: never; binary?: never }
+export type OptionalInstanceSource = InstanceSource | { image?: never; binary?: never }

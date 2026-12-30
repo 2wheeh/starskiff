@@ -52,7 +52,8 @@ export const dydxprotocold = Cosmos.define({
     '--liquidation-daemon-enabled=false',
     '--panic-on-daemon-failure-enabled=false',
     '--oracle.enabled=false',
-    '--unix-socket-address', `${homeDir}/daemons.sock`,
+    '--unix-socket-address',
+    `${homeDir}/daemons.sock`,
   ],
 })
 

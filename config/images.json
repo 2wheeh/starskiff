@@ -19,10 +19,7 @@
       "context": "images/evmd",
       "image": "ghcr.io/2wheeh/starskiff/evmd",
       "digest": "sha256:3513b9435eaadde9bb59a51b00e82163f32530d32969ba9343a977b8793ef5cd",
-      "platforms": [
-        "linux/amd64",
-        "linux/arm64"
-      ],
+      "platforms": ["linux/amd64", "linux/arm64"],
       "note": "cgo-required (go-ethereum secp256k1); arm64 builds under QEMU"
     }
   ]

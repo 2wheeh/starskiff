@@ -2,7 +2,8 @@ import type { TestProject } from 'vite-plus/test/node'
 import { Instance } from '../src/index.js'
 import { hermes } from '../src/hermes.js'
 
-const TEST_MNEMONIC = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
+const TEST_MNEMONIC =
+  'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
 const RELAYER_MNEMONIC = 'zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong'
 
 // Allow for cold Docker setup, including amd64-only Gaia on arm64 hosts.
@@ -10,51 +11,59 @@ const CHAIN_OPTIONS = { timeout: 180_000 }
 
 export default async function setup({ provide }: TestProject) {
   const cleanups: (() => Promise<void>)[] = []
-  const startAndRegister = async (instance: {
-    start(): Promise<void>
-    stop(): Promise<void>
-  }) => {
+  const startAndRegister = async (instance: { start(): Promise<void>; stop(): Promise<void> }) => {
     await instance.start()
     cleanups.push(() => instance.stop())
   }
-  const cleanupSettled = () => Promise.allSettled(
-    [...cleanups].reverse().map((cleanup) => cleanup()),
+  const cleanupSettled = () =>
+    Promise.allSettled([...cleanups].reverse().map((cleanup) => cleanup()))
+
+  const wasmA = Instance.wasmd(
+    {
+      chainId: 'ibc-wasm-a',
+      prefix: 'wasm',
+      accounts: [
+        { mnemonic: TEST_MNEMONIC, coins: '1000000000stake', name: 'alice' },
+        { mnemonic: RELAYER_MNEMONIC, coins: '1000000000stake', name: 'relayer' },
+      ],
+    },
+    CHAIN_OPTIONS,
   )
 
-  const wasmA = Instance.wasmd({
-    chainId: 'ibc-wasm-a',
-    prefix: 'wasm',
-    accounts: [
-      { mnemonic: TEST_MNEMONIC, coins: '1000000000stake', name: 'alice' },
-      { mnemonic: RELAYER_MNEMONIC, coins: '1000000000stake', name: 'relayer' },
-    ],
-  }, CHAIN_OPTIONS)
+  const wasmB = Instance.wasmd(
+    {
+      chainId: 'ibc-wasm-b',
+      prefix: 'wasm',
+      accounts: [
+        { mnemonic: TEST_MNEMONIC, coins: '1000000000stake', name: 'alice' },
+        { mnemonic: RELAYER_MNEMONIC, coins: '1000000000stake', name: 'relayer' },
+      ],
+    },
+    CHAIN_OPTIONS,
+  )
 
-  const wasmB = Instance.wasmd({
-    chainId: 'ibc-wasm-b',
-    prefix: 'wasm',
-    accounts: [
-      { mnemonic: TEST_MNEMONIC, coins: '1000000000stake', name: 'alice' },
-      { mnemonic: RELAYER_MNEMONIC, coins: '1000000000stake', name: 'relayer' },
-    ],
-  }, CHAIN_OPTIONS)
+  const gaia = Instance.gaiad(
+    {
+      chainId: 'ibc-cosmos-1',
+      denom: 'uatom',
+      accounts: [
+        { mnemonic: TEST_MNEMONIC, coins: '1000000000uatom', name: 'alice' },
+        { mnemonic: RELAYER_MNEMONIC, coins: '1000000000uatom', name: 'relayer' },
+      ],
+    },
+    CHAIN_OPTIONS,
+  )
 
-  const gaia = Instance.gaiad({
-    chainId: 'ibc-cosmos-1',
-    denom: 'uatom',
-    accounts: [
-      { mnemonic: TEST_MNEMONIC, coins: '1000000000uatom', name: 'alice' },
-      { mnemonic: RELAYER_MNEMONIC, coins: '1000000000uatom', name: 'relayer' },
-    ],
-  }, CHAIN_OPTIONS)
-
-  const xpla = Instance.xplad({
-    chainId: 'dimension_37-1',
-    accounts: [
-      { mnemonic: TEST_MNEMONIC, coins: '1000000000000000000000axpla', name: 'alice' },
-      { mnemonic: RELAYER_MNEMONIC, coins: '1000000000000000000000axpla', name: 'relayer' },
-    ],
-  }, CHAIN_OPTIONS)
+  const xpla = Instance.xplad(
+    {
+      chainId: 'dimension_37-1',
+      accounts: [
+        { mnemonic: TEST_MNEMONIC, coins: '1000000000000000000000axpla', name: 'alice' },
+        { mnemonic: RELAYER_MNEMONIC, coins: '1000000000000000000000axpla', name: 'relayer' },
+      ],
+    },
+    CHAIN_OPTIONS,
+  )
 
   console.log('[ibc-setup] starting wasmA + wasmB + gaia + xpla...')
   const chainStarts = await Promise.allSettled([
@@ -72,7 +81,11 @@ export default async function setup({ provide }: TestProject) {
 
   const relayer = hermes(
     {
-      channels: [[wasmA, wasmB], [wasmA, gaia], [wasmA, xpla]],
+      channels: [
+        [wasmA, wasmB],
+        [wasmA, gaia],
+        [wasmA, xpla],
+      ],
       mnemonic: RELAYER_MNEMONIC,
     },
     { timeout: process.env.CI ? 300_000 : 180_000 },

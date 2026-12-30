@@ -19,7 +19,7 @@ export type SafeExtensionInstance<T extends Record<string, unknown>> =
   Extract<keyof T, ReservedInstanceKeys> extends never ? T : never
 
 type IsExactRecord<T> =
-  (<U>() => U extends T ? 1 : 2) extends (<U>() => U extends Record<string, unknown> ? 1 : 2)
+  (<U>() => U extends T ? 1 : 2) extends <U>() => U extends Record<string, unknown> ? 1 : 2
     ? true
     : false
 
@@ -45,21 +45,26 @@ export type ChainPlan = {
   context(): ChainContext
   /** Validate `<binary> start` arguments (runs with `phase: 'static'` at construct and `'resolved'` at start). */
   validateStartArgs(
-    check: (args: readonly string[], meta: { phase: 'static' | 'resolved'; context: ChainContext }) => void,
+    check: (
+      args: readonly string[],
+      meta: { phase: 'static' | 'resolved'; context: ChainContext },
+    ) => void,
   ): void
 }
 
-export type ExtensionContext<ExtraParams extends Record<string, unknown> = Record<string, never>> = {
-  /** Full user parameters passed to the instance factory. */
-  params: BaseParameters & ExtraParams
-  /** Minimal chain assembly plan. */
-  plan: ChainPlan
-  /** Host name (`localhost`). */
-  host: string
-}
+export type ExtensionContext<ExtraParams extends Record<string, unknown> = Record<string, never>> =
+  {
+    /** Full user parameters passed to the instance factory. */
+    params: BaseParameters & ExtraParams
+    /** Minimal chain assembly plan. */
+    plan: ChainPlan
+    /** Host name (`localhost`). */
+    host: string
+  }
 
-type ExtensionReturn<ExtraInstance extends Record<string, unknown>> =
-  {} extends ExtraInstance ? ExtraInstance | void : ExtraInstance
+type ExtensionReturn<ExtraInstance extends Record<string, unknown>> = {} extends ExtraInstance
+  ? ExtraInstance | void
+  : ExtraInstance
 
 /**
  * Composable Cosmos chain extension accepted by `.extend(...)`.
@@ -96,8 +101,5 @@ export function extension<
       'Cosmos.extension(setup) requires a setup function. Pass plain ChainConfig objects directly to `.extend(config)`.',
     )
   }
-  return { setup } as unknown as Extension<
-    ExtraParams,
-    NormalizedExtensionInstance<ExtraInstance>
-  >
+  return { setup } as unknown as Extension<ExtraParams, NormalizedExtensionInstance<ExtraInstance>>
 }

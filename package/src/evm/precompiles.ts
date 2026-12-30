@@ -10,10 +10,14 @@ const addressPattern = /^(0x|0X)?[0-9a-fA-F]{40}$/
  */
 export function toChecksumAddress(address: string): `0x${string}` {
   if (!addressPattern.test(address)) {
-    throw new Error(`toChecksumAddress: "${address}" is not a 40-hex-digit address (optionally 0x-prefixed).`)
+    throw new Error(
+      `toChecksumAddress: "${address}" is not a 40-hex-digit address (optionally 0x-prefixed).`,
+    )
   }
 
-  const hex = (address.startsWith('0x') || address.startsWith('0X') ? address.slice(2) : address).toLowerCase()
+  const hex = (
+    address.startsWith('0x') || address.startsWith('0X') ? address.slice(2) : address
+  ).toLowerCase()
   const hash = keccak_256(Buffer.from(hex, 'ascii'))
   const chars = hex.split('')
 

@@ -1,30 +1,38 @@
-import { describe, it, expect, inject } from 'vite-plus/test';
-import { SigningStargateClient, StargateClient, GasPrice } from '@cosmjs/stargate';
-import { DirectSecp256k1HdWallet } from '@cosmjs/proto-signing';
-import { MsgTransfer } from 'cosmjs-types/ibc/applications/transfer/v1/tx';
+import { describe, it, expect, inject } from 'vite-plus/test'
+import { SigningStargateClient, StargateClient, GasPrice } from '@cosmjs/stargate'
+import { DirectSecp256k1HdWallet } from '@cosmjs/proto-signing'
+import { MsgTransfer } from 'cosmjs-types/ibc/applications/transfer/v1/tx'
 
-const wasmARpcUrl = inject('wasmARpcUrl');
-const wasmBRpcUrl = inject('wasmBRpcUrl');
-const gaiaRpcUrl = inject('gaiaRpcUrl');
-const mnemonic = inject('testMnemonic');
+const wasmARpcUrl = inject('wasmARpcUrl')
+const wasmBRpcUrl = inject('wasmBRpcUrl')
+const gaiaRpcUrl = inject('gaiaRpcUrl')
+const mnemonic = inject('testMnemonic')
 
 async function ibcTransfer(opts: {
-  senderRpcUrl: string;
-  receiverRpcUrl: string;
-  senderPrefix: string;
-  receiverPrefix: string;
-  denom: string;
-  amount: string;
-  channel: string;
+  senderRpcUrl: string
+  receiverRpcUrl: string
+  senderPrefix: string
+  receiverPrefix: string
+  denom: string
+  amount: string
+  channel: string
 }) {
-  const senderWallet = await DirectSecp256k1HdWallet.fromMnemonic(mnemonic, { prefix: opts.senderPrefix });
-  const receiverWallet = await DirectSecp256k1HdWallet.fromMnemonic(mnemonic, { prefix: opts.receiverPrefix });
-  const [sender] = await senderWallet.getAccounts();
-  const [receiver] = await receiverWallet.getAccounts();
+  const senderWallet = await DirectSecp256k1HdWallet.fromMnemonic(mnemonic, {
+    prefix: opts.senderPrefix,
+  })
+  const receiverWallet = await DirectSecp256k1HdWallet.fromMnemonic(mnemonic, {
+    prefix: opts.receiverPrefix,
+  })
+  const [sender] = await senderWallet.getAccounts()
+  const [receiver] = await receiverWallet.getAccounts()
 
-  const signingClient = await SigningStargateClient.connectWithSigner(opts.senderRpcUrl, senderWallet, {
-    gasPrice: GasPrice.fromString(`0${opts.denom}`),
-  });
+  const signingClient = await SigningStargateClient.connectWithSigner(
+    opts.senderRpcUrl,
+    senderWallet,
+    {
+      gasPrice: GasPrice.fromString(`0${opts.denom}`),
+    },
+  )
 
   const transferMsg = {
     typeUrl: '/ibc.applications.transfer.v1.MsgTransfer',
@@ -36,24 +44,24 @@ async function ibcTransfer(opts: {
       receiver: receiver.address,
       timeoutTimestamp: BigInt((Math.floor(Date.now() / 1000) + 600) * 1_000_000_000),
     }),
-  };
+  }
 
-  const result = await signingClient.signAndBroadcast(sender.address, [transferMsg], 'auto');
-  expect(result.code).toBe(0);
-  signingClient.disconnect();
+  const result = await signingClient.signAndBroadcast(sender.address, [transferMsg], 'auto')
+  expect(result.code).toBe(0)
+  signingClient.disconnect()
 
   // Poll for IBC denom on receiver
-  const queryClient = await StargateClient.connect(opts.receiverRpcUrl);
-  let ibcBalance;
+  const queryClient = await StargateClient.connect(opts.receiverRpcUrl)
+  let ibcBalance
   for (let i = 0; i < 30; i++) {
-    await new Promise(r => setTimeout(r, 2_000));
-    const balances = await queryClient.getAllBalances(receiver.address);
-    ibcBalance = balances.find(b => b.denom.startsWith('ibc/'));
-    if (ibcBalance) break;
+    await new Promise((r) => setTimeout(r, 2_000))
+    const balances = await queryClient.getAllBalances(receiver.address)
+    ibcBalance = balances.find((b) => b.denom.startsWith('ibc/'))
+    if (ibcBalance) break
   }
-  queryClient.disconnect();
+  queryClient.disconnect()
 
-  return ibcBalance;
+  return ibcBalance
 }
 
 describe('IBC transfer', () => {
@@ -66,11 +74,11 @@ describe('IBC transfer', () => {
       denom: 'stake',
       amount: '1000000',
       channel: 'channel-0',
-    });
+    })
 
-    expect(ibcBalance).toBeTruthy();
-    expect(BigInt(ibcBalance!.amount)).toBe(1000000n);
-  }, 90_000);
+    expect(ibcBalance).toBeTruthy()
+    expect(BigInt(ibcBalance!.amount)).toBe(1000000n)
+  }, 90_000)
 
   it('wasmA -> gaia', async () => {
     const ibcBalance = await ibcTransfer({
@@ -81,9 +89,9 @@ describe('IBC transfer', () => {
       denom: 'stake',
       amount: '500000',
       channel: 'channel-1',
-    });
+    })
 
-    expect(ibcBalance).toBeTruthy();
-    expect(BigInt(ibcBalance!.amount)).toBe(500000n);
-  }, 90_000);
-});
+    expect(ibcBalance).toBeTruthy()
+    expect(BigInt(ibcBalance!.amount)).toBe(500000n)
+  }, 90_000)
+})
