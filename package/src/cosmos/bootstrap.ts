@@ -2,8 +2,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type {
-  InstanceDefinition,
-  InstanceStartContext,
+  Definition,
+  StartContext,
 } from '../instance/types.js'
 import { allocatePorts } from '../ports.js'
 import {
@@ -87,7 +87,7 @@ function resolveTomlEntries(
 }
 
 /**
- * Builds the `InstanceDefinition` that executes the full Cosmos node boot flow:
+ * Builds the `Definition` that executes the full Cosmos node boot flow:
  * allocate ports → init → denom + beforeGentx patches → keys + accounts →
  * gentx / validators → afterGentx (chain + user) patches → config.toml / app.toml →
  * start → CometBFT + extension readiness polling.
@@ -95,7 +95,7 @@ function resolveTomlEntries(
  * Each `start()` creates an isolated `StartAttempt` so a timed-out attempt that
  * settles late can never tear down or reset a newer retry's runner, home, or ports.
  */
-export function createCosmosBootstrap(input: BootstrapInput): InstanceDefinition {
+export function createCosmosBootstrap(input: BootstrapInput): Definition {
   const {
     host,
     context,
@@ -214,7 +214,7 @@ export function createCosmosBootstrap(input: BootstrapInput): InstanceDefinition
     get apiUrl() { return requireUrl('api', 'api') },
 
     async start(
-      { emitter, signal, setStartDiagnostics, setEndpoint }: InstanceStartContext,
+      { emitter, signal, setStartDiagnostics, setEndpoint }: StartContext,
     ) {
       const attempt = createAttempt(setEndpoint)
       activeAttempt = attempt
@@ -554,5 +554,5 @@ export function createCosmosBootstrap(input: BootstrapInput): InstanceDefinition
   }
 
   Object.defineProperties(definition, extraDescriptors)
-  return definition as unknown as InstanceDefinition
+  return definition as unknown as Definition
 }

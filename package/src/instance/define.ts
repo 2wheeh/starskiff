@@ -1,12 +1,12 @@
 import mitt, { type Emitter, type Handler } from 'mitt'
-import type { EventTypes } from '../runtime/process.js'
 import type {
-  Instance,
-  InstanceDefinition,
-  InstanceFactory,
-  InstanceOptions,
-  InstanceStartDiagnostics,
-  InstanceStatus,
+  Base,
+  Definition,
+  Events,
+  Factory,
+  Options,
+  StartDiagnostics,
+  Status,
 } from './types.js'
 
 const DIAGNOSTIC_OUTPUT_LIMIT = 64 * 1024
@@ -21,7 +21,7 @@ function outputTail(output: string): string | undefined {
 function startError(
   name: string,
   cause: unknown,
-  diagnostics: InstanceStartDiagnostics | undefined,
+  diagnostics: StartDiagnostics | undefined,
   output: string,
   timedOut: boolean,
 ): Error {
@@ -46,10 +46,10 @@ function startError(
  *
  * For Cosmos SDK chains, use `Cosmos.define(...)` instead.
  */
-export function define<P = undefined, R extends InstanceDefinition = InstanceDefinition>(
+export function define<P = undefined, R extends Definition = Definition>(
   fn: (parameters: P) => R,
-): InstanceFactory<P, R> {
-  return ((parameters: P, options: InstanceOptions = {}) => {
+): Factory<P, R> {
+  return ((parameters: P, options: Options = {}) => {
     const raw = fn(parameters)
     const { name, start, stop } = raw
     let host = raw.host
@@ -62,13 +62,13 @@ export function define<P = undefined, R extends InstanceDefinition = InstanceDef
     let restartOperation: Promise<void> | undefined
     let restartAttemptId: number | undefined
 
-    const emitter = mitt<EventTypes>()
+    const emitter = mitt<Events>()
     let nextAttemptId = 0
     let activeAttemptId: number | undefined
-    let activeAttemptEmitter: Emitter<EventTypes> | undefined
+    let activeAttemptEmitter: Emitter<Events> | undefined
 
     let messages: string[] = []
-    let status: InstanceStatus = 'idle'
+    let status: Status = 'idle'
     let restarting = false
 
     const onMessage: Handler<string> = (message) => {
@@ -85,7 +85,7 @@ export function define<P = undefined, R extends InstanceDefinition = InstanceDef
       // Keep status in `stopping` until stop() settles so a retry cannot race
       // with cleanup or duplicate emitter listeners.
       const exitAttemptId = activeAttemptId
-      const exitEmitter = activeAttemptEmitter ?? mitt<EventTypes>()
+      const exitEmitter = activeAttemptEmitter ?? mitt<Events>()
       status = 'stopping'
       const cleanupOp = Promise.resolve()
         .then(() => stop({ emitter: exitEmitter, status: self.status }))
@@ -134,7 +134,7 @@ export function define<P = undefined, R extends InstanceDefinition = InstanceDef
       unsubscribe()
     }
 
-    const self: Instance = {
+    const self: Base = {
       get host() { return host },
       name,
       get port() { return port },
@@ -154,9 +154,9 @@ export function define<P = undefined, R extends InstanceDefinition = InstanceDef
 
         status = 'starting'
         const attemptId = ++nextAttemptId
-        const attemptEmitter = mitt<EventTypes>()
+        const attemptEmitter = mitt<Events>()
         let attemptDiagnosticOutput = ''
-        let attemptStartDiagnostics: InstanceStartDiagnostics | undefined
+        let attemptStartDiagnostics: StartDiagnostics | undefined
         const onAttemptMessage: Handler<string> = (message) => {
           attemptDiagnosticOutput += message
           if (attemptDiagnosticOutput.length > DIAGNOSTIC_OUTPUT_LIMIT) {
@@ -164,7 +164,7 @@ export function define<P = undefined, R extends InstanceDefinition = InstanceDef
           }
         }
         attemptEmitter.on('message', onAttemptMessage)
-        const forwardEvent = <K extends keyof EventTypes>(type: K): Handler<EventTypes[K]> => (event) => {
+        const forwardEvent = <K extends keyof Events>(type: K): Handler<Events[K]> => (event) => {
           if (activeAttemptId === attemptId) emitter.emit(type, event)
         }
         attemptEmitter.on('message', forwardEvent('message'))
@@ -287,7 +287,7 @@ export function define<P = undefined, R extends InstanceDefinition = InstanceDef
             if (joinTimer) clearTimeout(joinTimer)
           }
           if (activeAttemptId !== joinedAttemptId) return
-          const settledStatus = status as InstanceStatus
+          const settledStatus = status as Status
           if (settledStatus === 'idle' || settledStatus === 'stopped') return
           return self.stop()
         }
@@ -295,7 +295,7 @@ export function define<P = undefined, R extends InstanceDefinition = InstanceDef
 
         const stopAttemptId = activeAttemptId
         status = 'stopping'
-        const stopEmitter = activeAttemptEmitter ?? mitt<EventTypes>()
+        const stopEmitter = activeAttemptEmitter ?? mitt<Events>()
         let currentStopOp: Promise<void> | undefined
         currentStopOp = (async () => {
           let stopTimer: ReturnType<typeof setTimeout> | undefined
@@ -381,7 +381,7 @@ export function define<P = undefined, R extends InstanceDefinition = InstanceDef
       [Symbol.asyncDispose]() {
         return self.stop()
       },
-    } satisfies Instance
+    } satisfies Base
 
     const knownKeys = new Set(Reflect.ownKeys(self))
     const extraDescriptors = Object.fromEntries(
@@ -390,6 +390,6 @@ export function define<P = undefined, R extends InstanceDefinition = InstanceDef
         .map((key) => [key, Object.getOwnPropertyDescriptor(raw, key)!]),
     )
 
-    return Object.defineProperties(self, extraDescriptors) as Omit<R, keyof Instance> & Instance
-  }) as InstanceFactory<P, R>
+    return Object.defineProperties(self, extraDescriptors) as Omit<R, keyof Base> & Base
+  }) as Factory<P, R>
 }

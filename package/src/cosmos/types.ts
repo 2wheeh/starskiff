@@ -1,4 +1,4 @@
-import type { Instance as BaseInstance, InstanceOptions } from '../instance/types.js'
+import type { Base as BaseInstance } from '../instance/types.js'
 import type { RuntimeOptions } from '../runtime/types.js'
 
 type DeepPartialValue<T> =
@@ -307,4 +307,3 @@ export type DefineOptions<
 }
 
 export type CosmosRuntimeOptions = RuntimeOptions
-export type { InstanceOptions }

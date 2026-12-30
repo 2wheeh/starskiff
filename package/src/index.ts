@@ -8,4 +8,3 @@ export type {
   InstanceSource,
   OptionalInstanceSource,
 } from './source.js'
-export type { EventTypes } from './runtime/process.js'

@@ -421,7 +421,7 @@ describe('Instance', () => {
       vi.useFakeTimers();
       let attempt = 0;
       let stopCalls = 0;
-      let staleContext: Instance.InstanceStartContext | undefined;
+      let staleContext: Instance.StartContext | undefined;
       let rejectAttempt1: ((reason: Error) => void) | undefined;
 
       const instance = Instance.define(() => ({
@@ -506,7 +506,7 @@ describe('Instance', () => {
     it('ignores stale setStartDiagnostics calls during a subsequent failing attempt', async () => {
       vi.useFakeTimers();
       let attempt = 0;
-      let staleContext: Instance.InstanceStartContext | undefined;
+      let staleContext: Instance.StartContext | undefined;
 
       const instance = Instance.define(() => ({
         name: 'stale-diagnostics',

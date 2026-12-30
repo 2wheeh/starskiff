@@ -1,7 +1,9 @@
 import type { Emitter } from 'mitt'
-import type { EventTypes } from '../runtime/process.js'
+import type { EventTypes as Events } from '../runtime/process.js'
 
-export type InstanceStatus =
+export type { Events }
+
+export type Status =
   | 'idle'
   | 'starting'
   | 'started'
@@ -9,8 +11,8 @@ export type InstanceStatus =
   | 'stopped'
   | 'restarting'
 
-/** A managed instance with lifecycle control and event emitting. */
-export type Instance = {
+/** A managed base instance with lifecycle control and event emitting. */
+export type Base = {
   /** Host the instance is running on. */
   host: string
   /** Name of the instance (e.g. "simd"). */
@@ -18,7 +20,7 @@ export type Instance = {
   /** Primary port the instance is listening on (0 before start() if auto-assigned). */
   port: number
   /** Current lifecycle status. */
-  status: InstanceStatus
+  status: Status
   /** In-memory message buffer for debugging. */
   messages: {
     /** Clear all buffered messages. */
@@ -33,57 +35,57 @@ export type Instance = {
   /** Stop then start the instance. */
   restart(): Promise<void>
   /** Subscribe to instance events (message, stdout, stderr, listening, exit). */
-  on: Emitter<EventTypes>['on']
+  on: Emitter<Events>['on']
   /** Unsubscribe from instance events. */
-  off: Emitter<EventTypes>['off']
+  off: Emitter<Events>['off']
   /** Stop the instance when leaving an `await using` scope. */
   [Symbol.asyncDispose](): Promise<void>
 }
 
-export type InstanceOptions = {
+export type Options = {
   /** Number of messages to store in-memory. @default 20 */
   messageBuffer?: number
   /** Timeout (in milliseconds) for starting and stopping. @default 60_000 */
   timeout?: number
 }
 
-export type InstanceStartDiagnostics = {
+export type StartDiagnostics = {
   /** Human-readable startup phase, such as `init` or `readiness`. */
   phase: string
   /** Logical command, excluding runtime wrappers and injected environment. */
   command?: string
 }
 
-export type InstanceStartContext = {
-  emitter: Emitter<EventTypes>
+export type StartContext = {
+  emitter: Emitter<Events>
   /** Aborted when the managed start operation times out. */
   signal: AbortSignal
   /** Record the active startup phase for actionable failure diagnostics. */
-  setStartDiagnostics(diagnostics: InstanceStartDiagnostics): void
+  setStartDiagnostics(diagnostics: StartDiagnostics): void
   setEndpoint?(endpoint: { host?: string; port?: number }): void
-  status: InstanceStatus
+  status: Status
 }
 
-export type InstanceStopContext = {
-  emitter: Emitter<EventTypes>
-  status: InstanceStatus
+export type StopContext = {
+  emitter: Emitter<Events>
+  status: Status
 }
 
 /** Values supplied by an instance definition before lifecycle management is applied. */
-export type InstanceDefinition = {
+export type Definition = {
   name: string
   host: string
   port: number
-  start(context: InstanceStartContext): Promise<void>
-  stop(context: InstanceStopContext): Promise<void>
+  start(context: StartContext): Promise<void>
+  stop(context: StopContext): Promise<void>
 }
 
 /** Callable returned by {@link define}. */
-export type InstanceFactory<
+export type Factory<
   P,
-  R extends InstanceDefinition = InstanceDefinition,
+  R extends Definition = Definition,
 > = (
   ...args: undefined extends P
-    ? [parameters?: P, options?: InstanceOptions]
-    : [parameters: P, options?: InstanceOptions]
-) => Omit<R, keyof Instance> & Instance
+    ? [parameters?: P, options?: Options]
+    : [parameters: P, options?: Options]
+) => Omit<R, keyof Base> & Base

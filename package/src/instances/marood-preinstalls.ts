@@ -11,11 +11,9 @@
  * Regenerate by re-serializing tests/e2e/testdata/evm-preinstalls.json.
  */
 
-import type { EvmPreinstall } from '../evm/types.js'
+import type { Preinstall } from '../evm/types.js'
 
-export type { EvmPreinstall }
-
-export const MAROO_PREINSTALLS: readonly EvmPreinstall[] = [
+export const MAROO_PREINSTALLS: readonly Preinstall[] = [
   {
     name: "Create2",
     address: "0x4e59b44847b379578588920ca78fbf26c0b4956c",

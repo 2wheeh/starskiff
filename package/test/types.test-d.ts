@@ -64,6 +64,18 @@ type _RemovedPortSet = RootExports.PortSet
 type _RemovedFindFreePorts = typeof RootExports.findFreePorts
 // @ts-expect-error hermes moved to the starskiff/hermes subpath export.
 type _RemovedHermes = typeof Instance.hermes
+// @ts-expect-error EventTypes moved to Instance.Events.
+type _RemovedRootEventTypes = RootExports.EventTypes
+// @ts-expect-error Instance.InstanceOptions was renamed to Instance.Options.
+type _RemovedInstanceOptions = Instance.InstanceOptions
+// @ts-expect-error Instance.InstanceStatus was renamed to Instance.Status.
+type _RemovedInstanceStatus = Instance.InstanceStatus
+// @ts-expect-error Instance.Instance was renamed to Instance.Base.
+type _RemovedInstanceBase = Instance.Instance
+// @ts-expect-error Instance.EvmPreinstall was unified under Evm.Preinstall.
+type _RemovedInstanceEvmPreinstall = Instance.EvmPreinstall
+// @ts-expect-error Evm.EvmPreinstall was renamed to Evm.Preinstall.
+type _RemovedEvmPreinstall = Evm.EvmPreinstall
 
 // marood disallows direct evmChainId overrides (owned by network preset)
 expectTypeOf<'evmChainId' extends keyof Instance.MaroodParameters ? true : false>().toEqualTypeOf<false>()
@@ -93,6 +105,8 @@ const maroodChain = Instance.marood({
 })
 expectTypeOf(maroodChain.evmUrl).toBeString()
 expectTypeOf(maroodChain.evmChainId).toBeNumber()
+expectTypeOf<Evm.Preinstall>().toEqualTypeOf<{ name: string; address: string; code: string }>()
+expectTypeOf(Instance.marood.preinstalls).toEqualTypeOf<readonly Evm.Preinstall[]>()
 
 // High-level instance sources are mutually exclusive.
 const imageSource: ImageInstanceSource = { image: 'registry/chain:v1' }
@@ -302,7 +316,11 @@ const managedFieldsWin = Instance.define(() => ({
   async start() {},
   async stop() {},
 }))()
-expectTypeOf(managedFieldsWin.status).toEqualTypeOf<Instance.InstanceStatus>()
+expectTypeOf(managedFieldsWin.status).toEqualTypeOf<Instance.Status>()
+expectTypeOf(plain).toMatchTypeOf<Instance.Base>()
+expectTypeOf<Instance.Base['status']>().toEqualTypeOf<Instance.Status>()
+expectTypeOf<Instance.Options>().toEqualTypeOf<{ messageBuffer?: number; timeout?: number }>()
+expectTypeOf<keyof Instance.Events>().toEqualTypeOf<'exit' | 'listening' | 'message' | 'stderr' | 'stdout'>()
 
 const optionShapedFactory = Instance.define((parameters?: { timeout?: number }) => ({
   name: 'option-shaped-parameters',

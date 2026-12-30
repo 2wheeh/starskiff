@@ -1,13 +1,14 @@
 export { define } from './define.js'
 export type {
-  Instance,
-  InstanceDefinition,
-  InstanceFactory,
-  InstanceOptions,
-  InstanceStartContext,
-  InstanceStartDiagnostics,
-  InstanceStatus,
-  InstanceStopContext,
+  Base,
+  Definition,
+  Events,
+  Factory,
+  Options,
+  StartContext,
+  StartDiagnostics,
+  Status,
+  StopContext,
 } from './types.js'
 
 export { simd, type SimdParameters } from '../instances/simd.js'
@@ -24,7 +25,6 @@ export { mantra, type MantraParameters } from '../instances/mantra.js'
 export { evmd, type EvmdParameters } from '../instances/evmd.js'
 export {
   marood,
-  type EvmPreinstall,
   type MaroodDomainParameters,
   type MaroodNetwork,
   type MaroodNetworkPreset,

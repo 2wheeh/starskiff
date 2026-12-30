@@ -1,5 +1,5 @@
 import { define as defineInstance } from '../instance/define.js'
-import type { InstanceOptions } from '../instance/types.js'
+import type { Options } from '../instance/types.js'
 import { assertDistinctPortSpecs, assertValidPort } from '../ports.js'
 import { resolveInstanceImage, type RuntimeOptions } from '../runtime/index.js'
 import type { InstanceSource, OptionalInstanceSource } from '../source.js'
@@ -178,8 +178,8 @@ export type ChainFactory<
   Omitted extends string = never,
 > = ((
   ...args: {} extends Params
-    ? [parameters?: Params, options?: InstanceOptions]
-    : [parameters: Params, options?: InstanceOptions]
+    ? [parameters?: Params, options?: Options]
+    : [parameters: Params, options?: Options]
 ) => CosmosInstance & ExtraInstance) & {
   /** Compose a declarative {@link ChainConfig} preset on top of this chain. */
   extend(config: ChainConfig): ChainFactory<Params, ExtraInstance, Meta, Omitted>
@@ -426,7 +426,7 @@ function buildChainFactory<
     })
   })
 
-  const factory = ((parameters?: Params, options?: InstanceOptions) =>
+  const factory = ((parameters?: Params, options?: Options) =>
     instanceFactory(parameters as never, options)) as unknown as ChainFactory<Params, ExtraInstance, Meta>
 
   factory.extend = (configOrExtension: ChainConfig | Extension<any, any, any>) => {
