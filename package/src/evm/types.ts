@@ -83,6 +83,11 @@ export type EndpointOptions = {
   chainId?: ChainIdOption
   /** Custom `app.toml` mapping for the EVM listener. Defaults to cosmos-evm `json-rpc.*`. */
   appToml?: (port: number) => TomlPatch
+  /**
+   * `app.toml` listener keys managed by `ports.evm` when supplying a custom `appToml` mapper.
+   * When `appToml` is omitted, `'json-rpc.address'` is always protected (even if `appTomlKeys` is empty).
+   */
+  appTomlKeys?: readonly string[]
 }
 
 export type CosmosEvmOptions<AllowOverride extends boolean = boolean> = {

@@ -48,6 +48,7 @@ export type EvmEndpointSetupOptions = {
   plan: ChainPlan
   chainId?: () => number | undefined
   appToml?: (port: number) => TomlPatch
+  appTomlKeys?: readonly string[]
   ephemeralWs?: boolean
 }
 
@@ -55,7 +56,13 @@ export type EvmEndpointSetupOptions = {
 export function createEvmEndpoint(options: EvmEndpointSetupOptions): EndpointInstance<boolean> {
   const { params, plan, appToml, ephemeralWs = false } = options
   const resolveChainId = options.chainId ?? (() => undefined)
-  const getEvmPort = plan.addPort('evm', params.ports?.evm)
+  const declaredKeys = [...(options.appTomlKeys ?? [])]
+  const managedAppTomlKeys = appToml
+    ? declaredKeys
+    : declaredKeys.includes('json-rpc.address')
+      ? declaredKeys
+      : ['json-rpc.address', ...declaredKeys]
+  const getEvmPort = plan.addPort('evm', params.ports?.evm, { appTomlKeys: managedAppTomlKeys })
 
   plan.configure({
     validate: () => {
@@ -93,7 +100,8 @@ export function endpoint(
 export function endpoint(
   options: EndpointOptions = {},
 ): Extension<EndpointParameters, any> {
-  const { chainId, appToml } = options
+  const { chainId, appToml, appTomlKeys } = options
+  const resolvedAppTomlKeys = appTomlKeys !== undefined ? [...appTomlKeys] : undefined
 
   return extension<EndpointParameters, EndpointInstance<boolean>>(({ params, plan }) =>
     createEvmEndpoint({
@@ -101,6 +109,7 @@ export function endpoint(
       plan,
       chainId: () => (typeof chainId === 'function' ? chainId(plan.context()) : chainId),
       appToml,
+      appTomlKeys: resolvedAppTomlKeys,
     }),
   )
 }
