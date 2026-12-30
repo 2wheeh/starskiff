@@ -59,7 +59,7 @@ export function createCommandRunner(options: CommandRunnerOptions): CommandRunne
         // tinyexec merges process.env back over nodeOptions.env, so deleted
         // keys must stay explicitly undefined to remain unset in the child.
         for (const name of runtime?.unsetEnvironment ?? []) {
-          if (!(runtime?.environment && Object.prototype.hasOwnProperty.call(runtime.environment, name))) {
+          if (!(runtime?.environment && Object.hasOwn(runtime.environment, name))) {
             env[name] = undefined
           }
         }

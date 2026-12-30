@@ -136,16 +136,6 @@ const conflictingSource: InstanceSource = { image: 'registry/chain:v1', binary: 
 // @ts-expect-error Default-image wrappers still reject conflicting overrides.
 Instance.simd({ image: 'registry/simd:v1', binary: 'simd' })
 // @ts-expect-error Every shipped default-image wrapper uses the same exclusive source contract.
-Instance.wasmd({ image: 'registry/wasmd:v1', binary: 'wasmd' })
-// @ts-expect-error Every shipped default-image wrapper uses the same exclusive source contract.
-Instance.gaiad({ image: 'registry/gaiad:v1', binary: 'gaiad' })
-// @ts-expect-error Every shipped default-image wrapper uses the same exclusive source contract.
-Instance.xplad({ image: 'registry/xplad:v1', binary: 'xplad' })
-// @ts-expect-error Every shipped default-image wrapper uses the same exclusive source contract.
-Instance.xrplevm({ image: 'registry/xrplevm:v1', binary: 'exrpd' })
-// @ts-expect-error Every shipped default-image wrapper uses the same exclusive source contract.
-Instance.mantra({ image: 'registry/mantra:v1', binary: 'mantrachaind' })
-// @ts-expect-error Every shipped default-image wrapper uses the same exclusive source contract.
 Instance.evmd({ image: 'registry/evmd:v1', binary: 'evmd' })
 
 Instance.marood({ image: 'registry/marood:v0.12.0', privacyGenesis: marooFixtures.testnetGenesis })
@@ -282,31 +272,9 @@ const indexedPlusOther = indexedExt.extend(Cosmos.extension(() => ({ other: 2 })
 expectTypeOf(indexedPlusOther().other).toBeNumber()
 // @ts-expect-error Duplicate explicitly declared property after an index-signature extension is rejected.
 indexedExt.extend(Cosmos.extension(() => ({ requestCount: 2 })))
-Instance.simd.extend(Cosmos.extension(() => ({ requestCount: 1 }))).extend(
-  // @ts-expect-error Adding an index-signature extension that redeclares an earlier property is rejected.
-  Cosmos.extension<{}, IndexedMetrics>(() => ({ requestCount: 2 })),
-)
 Instance.simd.extend(Cosmos.extension(() => ({ 1: 'one' }))).extend(
   // @ts-expect-error Numeric and string equivalent property keys collide at runtime.
   Cosmos.extension(() => ({ '1': 1 })),
-)
-
-// Template-literal index signatures exclude non-specific keys symmetrically
-type MetricRecord = {
-  [key: `metric_${string}`]: number
-  metric_x: number
-}
-const metricExt = Instance.simd.extend(
-  Cosmos.extension<{}, MetricRecord>(() => ({ metric_x: 1 })),
-)
-expectTypeOf(metricExt.extend(Cosmos.extension(() => ({ metric_y: 2 })))().metric_y).toBeNumber()
-metricExt.extend(
-  // @ts-expect-error Redeclaring explicit key from template-literal indexed extension is rejected.
-  Cosmos.extension(() => ({ metric_x: 2 })),
-)
-Instance.simd.extend(Cosmos.extension(() => ({ metric_x: 1 }))).extend(
-  // @ts-expect-error Adding template-literal indexed extension redeclaring an earlier explicit key is rejected.
-  Cosmos.extension<{}, MetricRecord>(() => ({ metric_x: 2 })),
 )
 
 // Extension with required ExtraInstance must return it

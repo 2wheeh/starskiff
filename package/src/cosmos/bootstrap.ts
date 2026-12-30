@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import type {
   Definition,
   StartContext,
@@ -60,7 +61,7 @@ export type BootstrapInput = {
 type StartAttempt = {
   homeDir: string
   runner: CommandRunner | undefined
-  healthPollTimer: ReturnType<typeof setTimeout> | undefined
+  pollController: AbortController | undefined
   releasePorts: (() => void) | undefined
   updateEndpoint: ((endpoint: { host?: string; port?: number }) => void) | undefined
   cleanupOperation: Promise<void> | undefined
@@ -152,7 +153,7 @@ export function createCosmosBootstrap(input: BootstrapInput): Definition {
     const attempt: StartAttempt = {
       homeDir,
       runner: undefined,
-      healthPollTimer: undefined,
+      pollController: undefined,
       releasePorts: undefined,
       updateEndpoint,
       cleanupOperation: undefined,
@@ -160,10 +161,8 @@ export function createCosmosBootstrap(input: BootstrapInput): Definition {
         if (attempt.cleanupOperation) return attempt.cleanupOperation
 
         attempt.cleanupOperation = (async () => {
-          if (attempt.healthPollTimer) {
-            clearTimeout(attempt.healthPollTimer)
-            attempt.healthPollTimer = undefined
-          }
+          attempt.pollController?.abort()
+          attempt.pollController = undefined
           const runnerToStop = attempt.runner
           attempt.runner = undefined
           try {
@@ -492,47 +491,54 @@ export function createCosmosBootstrap(input: BootstrapInput): Definition {
             emitter.on('stdout', bufferOutput)
             emitter.on('stderr', bufferOutput)
 
+            const pollController = new AbortController()
+            attempt.pollController = pollController
+            const pollSignal = AbortSignal.any([signal, pollController.signal])
             let settled = false
             const finish = () => {
               settled = true
-              if (attempt.healthPollTimer) clearTimeout(attempt.healthPollTimer)
-              attempt.healthPollTimer = undefined
+              pollController.abort()
+              if (attempt.pollController === pollController) attempt.pollController = undefined
               emitter.off('stdout', bufferOutput)
               emitter.off('stderr', bufferOutput)
             }
 
-            const poll = async () => {
-              try {
-                const res = await fetch(`${rpcUrl}/status`, { signal })
-                if (res.ok) {
-                  type Status = { sync_info?: { latest_block_height?: string } }
-                  const data = await res.json() as Status & { result?: Status }
-                  const height = Number(
-                    (data.result ?? data).sync_info?.latest_block_height ?? 0,
-                  )
-                  if (height > 0) {
-                    let allReady = true
-                    for (const check of readinessChecks) {
-                      if (!(await check(readinessContext))) {
-                        allReady = false
-                        break
+            void (async () => {
+              while (!settled && !pollSignal.aborted && activeAttempt === attempt) {
+                try {
+                  const res = await fetch(`${rpcUrl}/status`, { signal: pollSignal })
+                  if (res.ok) {
+                    type Status = { sync_info?: { latest_block_height?: string } }
+                    const data = await res.json() as Status & { result?: Status }
+                    const height = Number(
+                      (data.result ?? data).sync_info?.latest_block_height ?? 0,
+                    )
+                    if (height > 0) {
+                      let allReady = true
+                      for (const check of readinessChecks) {
+                        if (!(await check(readinessContext))) {
+                          allReady = false
+                          break
+                        }
+                      }
+                      if (allReady) {
+                        finish()
+                        resolve()
+                        return
                       }
                     }
-                    if (allReady) {
-                      finish()
-                      resolve()
-                      return
-                    }
                   }
+                } catch {
+                  // Node not ready yet
                 }
-              } catch {
-                // Node not ready yet
+                if (settled || pollSignal.aborted || activeAttempt !== attempt) break
+                try {
+                  await sleep(250, undefined, { signal: pollSignal })
+                } catch {
+                  break
+                }
               }
-              if (!settled && !signal.aborted && activeAttempt === attempt) {
-                attempt.healthPollTimer = setTimeout(poll, 250)
-              }
-            }
-            void poll()
+            })()
 
             proc.process?.on('exit', (code: number | null) => {
               if (settled) return

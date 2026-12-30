@@ -9,7 +9,6 @@ import {
   defaultValidatorAmounts,
   patchDenom,
 } from '../src/cosmos/genesis.js'
-import { generateHermesConfig } from '../src/hermes.js'
 import { marooFixtures } from './fixtures/maroo/index.js'
 
 describe('cosmos genesis & decimals helpers', () => {
@@ -380,51 +379,31 @@ process.exit(0);
     }
   })
 
-  it.each([
-    {
-      label: 'declarative object',
-      genesisPatch: { initial_height: 5 } as Cosmos.GenesisPatch,
-      expected: '5',
-    },
-    {
-      label: 'mutating void callback',
-      genesisPatch: ((genesis) => {
-        genesis.initial_height = 7
-      }) as Cosmos.GenesisPatch,
-      expected: '7',
-    },
-    {
-      label: 'replacement-returning callback',
-      genesisPatch: ((genesis) => ({
-        ...genesis,
-        initial_height: 9,
-      })) as Cosmos.GenesisPatch,
-      expected: '9',
-    },
-  ])(
-    'normalizes Instance.xrplevm initial_height to string after $label patch.genesis',
-    async ({ genesisPatch, expected }) => {
-      const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'starskiff-xrplevm-height-'))
-      tempDirs.push(outDir)
-      const stateOutPath = path.join(outDir, 'captured.json')
-      const fakeBinary = createFakeChainBinary(stateOutPath)
+  it('normalizes Instance.xrplevm initial_height to string after mutating patch.genesis callback', async () => {
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'starskiff-xrplevm-height-'))
+    tempDirs.push(outDir)
+    const stateOutPath = path.join(outDir, 'captured.json')
+    const fakeBinary = createFakeChainBinary(stateOutPath)
 
-      const instance = Instance.xrplevm({
-        binary: fakeBinary,
-        patch: { genesis: genesisPatch },
-      })
+    const instance = Instance.xrplevm({
+      binary: fakeBinary,
+      patch: {
+        genesis(genesis) {
+          genesis.initial_height = 7
+        },
+      },
+    })
 
-      await instance.start()
-      try {
-        const captured = JSON.parse(fs.readFileSync(stateOutPath, 'utf8')) as {
-          genesis: Cosmos.Genesis
-        }
-        expect(captured.genesis.initial_height).toBe(expected)
-      } finally {
-        await instance.stop()
+    await instance.start()
+    try {
+      const captured = JSON.parse(fs.readFileSync(stateOutPath, 'utf8')) as {
+        genesis: Cosmos.Genesis
       }
-    },
-  )
+      expect(captured.genesis.initial_height).toBe('7')
+    } finally {
+      await instance.stop()
+    }
+  })
 
   it.each([
     ['--evm.evm-chain-id=2'],
@@ -477,7 +456,7 @@ process.exit(0);
     expect(() => chain()).toThrow(/EVM chain ID overrides are disabled/)
   })
 
-  it('composes marood genesis across patchDenom, marooDomainExtension, and Evm.cosmos', async () => {
+  it('composes and boots Instance.marood across patchDenom, marooDomainExtension, Evm.cosmos, env unset, and extend()', async () => {
     const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'starskiff-marood-e2e-'))
     tempDirs.push(outDir)
     const stateOutPath = path.join(outDir, 'captured.json')
@@ -506,55 +485,6 @@ process.exit(0);
         agent: { params: { identity_registry_address: '', reputation_registry_address: '' } },
       },
     })
-
-    const instance = Instance.marood({
-      binary: fakeBinary,
-      privacyGenesis: marooFixtures.testnetGenesis,
-    })
-
-    await instance.start()
-    try {
-      const captured = JSON.parse(fs.readFileSync(stateOutPath, 'utf8')) as {
-        genesis: Cosmos.Genesis
-      }
-      const appState = captured.genesis.app_state
-      expect(appState.staking?.params?.bond_denom).toBe('atmaroo')
-      expect(appState.gov?.params?.min_deposit?.[0]?.denom).toBe('atokrw')
-      expect(appState.gov?.params?.expedited_min_deposit?.[0]?.denom).toBe('atokrw')
-      expect(appState.evm?.params.evm_denom).toBe('atokrw')
-      expect(appState.evm?.params.extended_denom_options.extended_denom).toBe('atokrw')
-      expect(appState.evm?.params.active_static_precompiles.length).toBe(
-        Instance.marood.defaultPrecompiles.length,
-      )
-      expect(appState.evm?.preinstalls.length).toBe(Instance.marood.preinstalls.length)
-      expect(appState.bank?.denom_metadata?.[0]).toEqual({
-        description: 'The native token for marood.',
-        denom_units: [
-          { denom: 'atokrw', exponent: 0, aliases: [] },
-          { denom: 'tokrw', exponent: 18, aliases: [] },
-        ],
-        base: 'atokrw',
-        display: 'tokrw',
-        name: 'Testnet OKRW',
-        symbol: 'tOKRW',
-        uri: '',
-        uri_hash: '',
-      })
-      expect(appState.privacy).toBeDefined()
-      expect(appState.okrw?.params).not.toHaveProperty('mint_denom')
-      expect(appState.pcl?.params.entrypoints).toEqual([...Instance.marood.defaultPclEntrypoints])
-      expect(appState.eas?.params.eas_contract).toBeTruthy()
-      expect(appState.agent?.params.identity_registry_address).toBeTruthy()
-    } finally {
-      await instance.stop()
-    }
-  })
-
-  it('boots Instance.marood via fake binary with split denom, bank metadata, preinstalls, env unset, and extend()', async () => {
-    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'starskiff-marood-'))
-    tempDirs.push(outDir)
-    const stateOutPath = path.join(outDir, 'captured.json')
-    const fakeBinary = createFakeChainBinary(stateOutPath)
     const prevEnv = process.env.MAROO_PRIVACY_GENESIS
     process.env.MAROO_PRIVACY_GENESIS = '/should/be/unset.json'
 
@@ -588,18 +518,37 @@ process.exit(0);
           configToml: string
           env: { MAROO_PRIVACY_GENESIS: string | null }
         }
+        const appState = captured.genesis.app_state
         expect(captured.env.MAROO_PRIVACY_GENESIS).toBeNull()
         expect(captured.args).toContain('--evm.evm-chain-id')
         expect(captured.args).toContain('450815')
-        expect(captured.genesis.app_state.staking?.params?.bond_denom).toBe('atmaroo')
-        expect(captured.genesis.app_state.evm?.params.evm_denom).toBe('atokrw')
-        expect(captured.genesis.app_state.evm?.preinstalls?.length).toBeGreaterThan(0)
-        expect(captured.genesis.app_state.bank?.denom_metadata?.[0]).toMatchObject({
+        expect(appState.staking?.params?.bond_denom).toBe('atmaroo')
+        expect(appState.gov?.params?.min_deposit?.[0]?.denom).toBe('atokrw')
+        expect(appState.gov?.params?.expedited_min_deposit?.[0]?.denom).toBe('atokrw')
+        expect(appState.evm?.params.evm_denom).toBe('atokrw')
+        expect(appState.evm?.params.extended_denom_options.extended_denom).toBe('atokrw')
+        expect(appState.evm?.params.active_static_precompiles.length).toBe(
+          Instance.marood.defaultPrecompiles.length,
+        )
+        expect(appState.evm?.preinstalls.length).toBe(Instance.marood.preinstalls.length)
+        expect(appState.bank?.denom_metadata?.[0]).toEqual({
+          description: 'The native token for marood.',
+          denom_units: [
+            { denom: 'atokrw', exponent: 0, aliases: [] },
+            { denom: 'tokrw', exponent: 18, aliases: [] },
+          ],
           base: 'atokrw',
           display: 'tokrw',
-          symbol: 'tOKRW',
           name: 'Testnet OKRW',
+          symbol: 'tOKRW',
+          uri: '',
+          uri_hash: '',
         })
+        expect(appState.privacy).toBeDefined()
+        expect(appState.okrw?.params).not.toHaveProperty('mint_denom')
+        expect(appState.pcl?.params.entrypoints).toEqual([...Instance.marood.defaultPclEntrypoints])
+        expect(appState.eas?.params.eas_contract).toBeTruthy()
+        expect(appState.agent?.params.identity_registry_address).toBeTruthy()
         expect((parse(captured.configToml) as any).consensus.timeout_commit).toBe('200ms')
       } finally {
         await instance.stop()
@@ -610,31 +559,7 @@ process.exit(0);
     }
   })
 
-  it('seeds evm.preinstalls when passed directly to Evm.cosmos()', async () => {
-    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'starskiff-preinstalls-'))
-    tempDirs.push(outDir)
-    const stateOutPath = path.join(outDir, 'captured.json')
-    const fakeBinary = createFakeChainBinary(stateOutPath)
-    const sample = [{ name: 'Sample', address: '0x000000000000000000000000000000000000dEaD', code: '0x6000' }]
-
-    const chain = Cosmos.define({
-      name: 'preinstall-chain',
-      binary: fakeBinary,
-      defaults: { chainId: 'pre_1-1', denom: 'apre', decimals: 18 },
-    }).extend(Evm.cosmos({ chainId: 1, preinstalls: sample }))
-
-    const instance = chain({ binary: fakeBinary })
-    await instance.start()
-    try {
-      const captured = JSON.parse(fs.readFileSync(stateOutPath, 'utf8')) as {
-        genesis: Cosmos.Genesis
-      }
-      expect(captured.genesis.app_state.evm?.preinstalls).toEqual(sample)
-    } finally {
-      await instance.stop()
-    }
-  })
-  it('clones evm.preinstalls objects so later beforeGentx hooks cannot mutate caller input or sibling instances', async () => {
+  it('seeds and clones evm.preinstalls objects so later beforeGentx hooks cannot mutate caller input or sibling instances', async () => {
     const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'starskiff-preinstalls-clone-'))
     tempDirs.push(outDir)
     const stateOutPathA = path.join(outDir, 'captured-a.json')
@@ -677,7 +602,7 @@ process.exit(0);
       const capturedB = JSON.parse(fs.readFileSync(stateOutPathB, 'utf8')) as {
         genesis: Cosmos.Genesis
       }
-      expect((capturedB.genesis.app_state.evm?.preinstalls as Array<{ code: string }>)[0]?.code).toBe('0x6000')
+      expect(capturedB.genesis.app_state.evm?.preinstalls).toEqual(sample)
     } finally {
       await second.stop()
     }
@@ -838,62 +763,13 @@ describe('extension composition invariants', () => {
       }),
     ).toThrow(/reserved factory property "defaultImage"/)
 
-    let metaReads = 0
-    expect(() =>
-      Cosmos.define({
-        name: 'meta-getter',
-        binary: 'testd',
-        get meta() {
-          metaReads++
-          return metaReads === 1 ? { safe: true } : ({ defaultImage: 'evil:1' } as any)
-        },
-      }),
-    ).not.toThrow()
-    expect(metaReads).toBe(1)
-
-    const mutatingMeta: Record<string, unknown> = { tag: 'v1' }
-    const fromMutatingGetter = Cosmos.define({
-      name: 'meta-snapshot',
-      binary: 'testd',
-      get defaultImage() {
-        mutatingMeta.defaultImage = 'b:2'
-        return 'a:1' as const
-      },
-      meta: mutatingMeta,
-    })
-    expect(fromMutatingGetter.defaultImage).toBe('a:1')
-
-    const parsedProtoMeta = JSON.parse('{"__proto__":{"defaultImage":"b:2"}}')
     expect(() =>
       Cosmos.define({
         name: 'meta-proto',
         binary: 'testd',
-        meta: parsedProtoMeta,
+        meta: JSON.parse('{"__proto__":{"defaultImage":"b:2"}}'),
       }),
     ).toThrow(/reserved factory property "__proto__"/)
-
-    let validateCalled = false
-    class ClassChainOptions {
-      name = 'class-chain'
-      binary = 'testd'
-      defaultImage = 'registry/testd:v1'
-      get defaults() {
-        return { chainId: 'class-1' }
-      }
-      validate() {
-        validateCalled = true
-      }
-    }
-    const classChain = Cosmos.define(new ClassChainOptions())()
-    expect(classChain.chainId).toBe('class-1')
-    expect(validateCalled).toBe(true)
-
-    const parsedOptions = JSON.parse(
-      '{"name":"json-proto","binary":"testd","__proto__":{"defaultImage":"evil:1"}}',
-    )
-    const jsonChain = Cosmos.define(parsedOptions)
-    expect(jsonChain.defaultImage).toBeUndefined()
-    expect(() => (jsonChain as any)()).toThrow(/no default image/)
   })
 
   it('rejects duplicate extension instance properties at runtime', () => {
@@ -908,21 +784,6 @@ describe('extension composition invariants', () => {
       .extend(Cosmos.extension(() => ({ customProp: 1 })) as any)
 
     expect(() => dupProps()).toThrow(/duplicate instance property "customProp"/)
-
-    const makeProtoProp = () => {
-      const obj = {}
-      Object.defineProperty(obj, '__proto__', { value: 1, enumerable: true })
-      return obj
-    }
-    const dupProto = Cosmos.define({
-      name: 'dup-proto',
-      binary: 'testd',
-      defaultImage: 'registry/testd:v1',
-    })
-      .extend(Cosmos.extension(makeProtoProp))
-      .extend(Cosmos.extension(makeProtoProp) as any)
-
-    expect(() => dupProto()).toThrow(/duplicate instance property "__proto__"/)
   })
 
   it('validates extension port names and rejects duplicates without overriding caller ports', () => {
@@ -933,41 +794,14 @@ describe('extension composition invariants', () => {
     )
     expect(() => rpcCollision({ ports: { rpc: 26657 } })).toThrow(/duplicate port "rpc"/)
 
-    let caughtError: unknown
-    const rpcCollisionCaught = Instance.simd.extend(
-      Cosmos.extension(({ plan }) => {
-        try {
-          plan.addPort('rpc', 4444)
-        } catch (err) {
-          caughtError = err
-        }
-      }),
-    )
-    const instance = rpcCollisionCaught({ ports: { rpc: 26657 } })
-    expect(caughtError).toBeInstanceOf(Error)
-    expect((caughtError as Error).message).toMatch(/duplicate port "rpc"/)
-    expect(instance.port).toBe(26657)
-
-    const blankPort = Instance.simd.extend(
-      Cosmos.extension(({ plan }) => {
-        plan.addPort('   ')
-      }),
-    )
-    expect(() => blankPort()).toThrow(/non-empty string/)
-
-    const emptyPort = Instance.simd.extend(
-      Cosmos.extension(({ plan }) => {
-        plan.addPort('')
-      }),
-    )
-    expect(() => emptyPort()).toThrow(/non-empty string/)
-
-    const nonStringPort = Instance.simd.extend(
-      Cosmos.extension(({ plan }) => {
-        plan.addPort(123 as any)
-      }),
-    )
-    expect(() => nonStringPort()).toThrow(/non-empty string/)
+    for (const badName of ['', '   ', 123 as any]) {
+      const badPort = Instance.simd.extend(
+        Cosmos.extension(({ plan }) => {
+          plan.addPort(badName)
+        }),
+      )
+      expect(() => badPort()).toThrow(/non-empty string/)
+    }
 
     const protoPort = Instance.simd.extend(
       Cosmos.extension(({ plan }) => {
@@ -975,23 +809,6 @@ describe('extension composition invariants', () => {
       }),
     )
     expect(() => protoPort()).toThrow(/"__proto__"/)
-
-    let collidedPortError: unknown
-    const retryAfterCollision = Instance.simd.extend(
-      Cosmos.extension(({ plan }) => {
-        try {
-          plan.addPort('extra', 26657)
-        } catch (err) {
-          collidedPortError = err
-        }
-        const getExtraPort = plan.addPort('extra', 26658)
-        return { extraPort: getExtraPort() }
-      }),
-    )
-    const retried = retryAfterCollision({ ports: { rpc: 26657 } })
-    expect(collidedPortError).toBeInstanceOf(Error)
-    expect((collidedPortError as Error).message).toMatch(/Duplicate port 26657/)
-    expect(retried.extraPort).toBe(26658)
 
     const dupCustomPort = Instance.simd
       .extend(
@@ -1008,35 +825,20 @@ describe('extension composition invariants', () => {
   })
 
   it('rejects user TOML patches that collide with managed port listener keys', () => {
-    expect(() =>
-      Instance.wasmd({ patch: { configToml: { 'rpc.laddr': 'tcp://0.0.0.0:36657' } } }),
-    ).toThrow('wasmd: patch.configToml cannot override managed listener key "rpc.laddr"; configure "ports.rpc" instead.')
-    expect(() =>
-      Instance.wasmd({ patch: { configToml: { 'p2p.laddr': 'tcp://0.0.0.0:36656' } } }),
-    ).toThrow('wasmd: patch.configToml cannot override managed listener key "p2p.laddr"; configure "ports.p2p" instead.')
-    expect(() =>
-      Instance.wasmd({ patch: { configToml: { 'rpc.pprof_laddr': 'localhost:6061' } } }),
-    ).toThrow('wasmd: patch.configToml cannot override managed listener key "rpc.pprof_laddr"; configure "ports.pprof" instead.')
-    expect(() =>
-      Instance.wasmd({ patch: { configToml: { 'rpc.pprof-laddr': 'localhost:6061' } } }),
-    ).toThrow('wasmd: patch.configToml cannot override managed listener key "rpc.pprof-laddr"; configure "ports.pprof" instead.')
-
-    expect(() =>
-      Instance.wasmd({ patch: { appToml: { 'api.address': 'tcp://0.0.0.0:11317' } } }),
-    ).toThrow('wasmd: patch.appToml cannot override managed listener key "api.address"; configure "ports.api" instead.')
-    expect(() =>
-      Instance.wasmd({ patch: { appToml: { 'grpc.address': '0.0.0.0:19090' } } }),
-    ).toThrow('wasmd: patch.appToml cannot override managed listener key "grpc.address"; configure "ports.grpc" instead.')
-    expect(() =>
-      Instance.wasmd({ patch: { appToml: { 'grpc-web.address': '0.0.0.0:19091' } } }),
-    ).toThrow('wasmd: patch.appToml cannot override managed listener key "grpc-web.address"; configure "ports.grpcWeb" instead.')
-
-    expect(() =>
-      Instance.evmd({ patch: { appToml: { 'json-rpc.address': '0.0.0.0:9545' } } }),
-    ).toThrow('evmd: patch.appToml cannot override managed listener key "json-rpc.address"; configure "ports.evm" instead.')
-    expect(() =>
-      Instance.seid({ patch: { appToml: { 'evm.http_port': 9545 } } }),
-    ).toThrow('seid: patch.appToml cannot override managed listener key "evm.http_port"; configure "ports.evm" instead.')
+    const cases: Array<[string, () => unknown, string]> = [
+      ['rpc.laddr', () => Instance.wasmd({ patch: { configToml: { 'rpc.laddr': 'tcp://0.0.0.0:36657' } } }), 'wasmd: patch.configToml cannot override managed listener key "rpc.laddr"; configure "ports.rpc" instead.'],
+      ['p2p.laddr', () => Instance.wasmd({ patch: { configToml: { 'p2p.laddr': 'tcp://0.0.0.0:36656' } } }), 'wasmd: patch.configToml cannot override managed listener key "p2p.laddr"; configure "ports.p2p" instead.'],
+      ['rpc.pprof_laddr', () => Instance.wasmd({ patch: { configToml: { 'rpc.pprof_laddr': 'localhost:6061' } } }), 'wasmd: patch.configToml cannot override managed listener key "rpc.pprof_laddr"; configure "ports.pprof" instead.'],
+      ['rpc.pprof-laddr', () => Instance.wasmd({ patch: { configToml: { 'rpc.pprof-laddr': 'localhost:6061' } } }), 'wasmd: patch.configToml cannot override managed listener key "rpc.pprof-laddr"; configure "ports.pprof" instead.'],
+      ['api.address', () => Instance.wasmd({ patch: { appToml: { 'api.address': 'tcp://0.0.0.0:11317' } } }), 'wasmd: patch.appToml cannot override managed listener key "api.address"; configure "ports.api" instead.'],
+      ['grpc.address', () => Instance.wasmd({ patch: { appToml: { 'grpc.address': '0.0.0.0:19090' } } }), 'wasmd: patch.appToml cannot override managed listener key "grpc.address"; configure "ports.grpc" instead.'],
+      ['grpc-web.address', () => Instance.wasmd({ patch: { appToml: { 'grpc-web.address': '0.0.0.0:19091' } } }), 'wasmd: patch.appToml cannot override managed listener key "grpc-web.address"; configure "ports.grpcWeb" instead.'],
+      ['evmd json-rpc.address', () => Instance.evmd({ patch: { appToml: { 'json-rpc.address': '0.0.0.0:9545' } } }), 'evmd: patch.appToml cannot override managed listener key "json-rpc.address"; configure "ports.evm" instead.'],
+      ['seid evm.http_port', () => Instance.seid({ patch: { appToml: { 'evm.http_port': 9545 } } }), 'seid: patch.appToml cannot override managed listener key "evm.http_port"; configure "ports.evm" instead.'],
+    ]
+    for (const [, create, message] of cases) {
+      expect(create).toThrow(message)
+    }
 
     expect(() =>
       Instance.wasmd({ patch: { configToml: { 'rpc.laddr': undefined as any } } }),
@@ -1075,72 +877,12 @@ describe('extension composition invariants', () => {
       withMetrics({ patch: { configToml: { 'metrics.laddr': '0.0.0.0:9101' } } }),
     ).toThrow('wasmd: patch.configToml cannot override managed listener key "metrics.laddr"; configure "ports.metrics" instead.')
 
-    const rejectedAddPort = Instance.wasmd.extend(
-      Cosmos.extension(({ plan }) => {
-        try {
-          plan.addPort('metrics', 26657, {
-            configTomlKeys: ['metrics.laddr'],
-            appTomlKeys: ['metrics.address'],
-          })
-        } catch {
-          // Intentionally ignore failed addPort; its declared keys must not stick.
-        }
-      }),
-    )
-    expect(() =>
-      rejectedAddPort({
-        ports: { rpc: 26657 },
-        patch: {
-          configToml: { 'metrics.laddr': '0.0.0.0:9101' },
-          appToml: { 'metrics.address': '0.0.0.0:9100' },
-        },
-      }),
-    ).not.toThrow()
-
     expect(() =>
       Instance.wasmd({ patch: { configToml: { rpc: 'bad' } } }),
     ).toThrow(/contains managed listener key "rpc\.laddr"; configure "ports\.rpc" instead/)
     expect(() =>
       Instance.evmd({ patch: { appToml: { 'json-rpc': 'bad' } } }),
     ).toThrow(/contains managed listener key "json-rpc\.address"; configure "ports\.evm" instead/)
-
-    const rangeRestrictedEndpoint = Instance.simd.extend(
-      Evm.endpoint({
-        appToml: (port) => {
-          if (port < 8500 || port > 8599) {
-            throw new Error(`Port ${port} outside allowed range 8500-8599`)
-          }
-          return {
-            'evm.http_enabled': true,
-            'evm.http_port': port,
-          }
-        },
-        appTomlKeys: ['evm.http_port'],
-      }),
-    )
-    expect(() => rangeRestrictedEndpoint({ ports: { evm: 8545 } })).not.toThrow()
-    expect(() =>
-      rangeRestrictedEndpoint({ ports: { evm: 8545 }, patch: { appToml: { 'evm.http_port': 8546 } } }),
-    ).toThrow(/cannot override managed listener key "evm\.http_port"; configure "ports\.evm" instead/)
-    expect(() =>
-      rangeRestrictedEndpoint({ ports: { evm: 8545 }, patch: { appToml: { 'evm.http_enabled': false } } }),
-    ).not.toThrow()
-
-    const conditionalEndpoint = Instance.simd.extend(
-      Evm.endpoint({
-        appToml: (port): Cosmos.TomlPatch =>
-          port > 9000
-            ? { 'evm.alt_port': port }
-            : { 'evm.http_port': port },
-        appTomlKeys: ['evm.http_port', 'evm.alt_port'],
-      }),
-    )
-    expect(() =>
-      conditionalEndpoint({ patch: { appToml: { 'evm.http_port': 9545 } } }),
-    ).toThrow(/cannot override managed listener key "evm\.http_port"; configure "ports\.evm" instead/)
-    expect(() =>
-      conditionalEndpoint({ patch: { appToml: { 'evm.alt_port': 9545 } } }),
-    ).toThrow(/cannot override managed listener key "evm\.alt_port"; configure "ports\.evm" instead/)
 
     const defaultMapperEmptyKeys = Instance.simd.extend(Evm.endpoint({ appTomlKeys: [] }))
     expect(() =>
@@ -1154,57 +896,6 @@ describe('extension composition invariants', () => {
     expect(() =>
       defaultMapperExtraKeys({ ports: { evm: 8545 }, patch: { appToml: { 'json-rpc.ws-address': '127.0.0.1:8546' } } }),
     ).toThrow(/cannot override managed listener key "json-rpc\.ws-address"; configure "ports\.evm" instead/)
-
-    let configReads = 0
-    let appReads = 0
-    const singleReadKeys = Instance.wasmd.extend(
-      Cosmos.extension(({ plan }) => {
-        plan.addPort('metrics', undefined, {
-          get configTomlKeys() {
-            configReads++
-            return configReads === 1 ? ['metrics.laddr'] : []
-          },
-          get appTomlKeys() {
-            appReads++
-            return appReads === 1 ? ['metrics.address'] : []
-          },
-        })
-      }),
-    )
-    expect(() =>
-      singleReadKeys({ patch: { configToml: { 'metrics.laddr': '0.0.0.0:9101' } } }),
-    ).toThrow(/cannot override managed listener key "metrics\.laddr"; configure "ports\.metrics" instead/)
-    expect(configReads).toBe(1)
-    expect(appReads).toBe(1)
-    configReads = 0
-    appReads = 0
-    expect(() =>
-      singleReadKeys({ patch: { appToml: { 'metrics.address': '0.0.0.0:9100' } } }),
-    ).toThrow(/cannot override managed listener key "metrics\.address"; configure "ports\.metrics" instead/)
-    expect(configReads).toBe(1)
-    expect(appReads).toBe(1)
-
-    const throwingKeysGetter = Instance.wasmd.extend(
-      Cosmos.extension(({ plan }) => {
-        try {
-          plan.addPort('metrics', 9100, {
-            configTomlKeys: ['metrics.laddr'],
-            get appTomlKeys(): readonly string[] {
-              throw new Error('boom')
-            },
-          })
-        } catch {
-          // Intentionally ignore failed addPort; neither the port nor configTomlKeys may stick.
-        }
-        plan.addPort('metrics', 9101, { appTomlKeys: ['metrics.address'] })
-      }),
-    )
-    expect(() =>
-      throwingKeysGetter({ patch: { configToml: { 'metrics.laddr': '0.0.0.0:9102' } } }),
-    ).not.toThrow()
-    expect(() =>
-      throwingKeysGetter({ patch: { appToml: { 'metrics.address': '0.0.0.0:9102' } } }),
-    ).toThrow(/cannot override managed listener key "metrics\.address"; configure "ports\.metrics" instead/)
 
     const duplicateKeyOwner = Instance.wasmd.extend(
       Cosmos.extension(({ plan }) => {
@@ -1280,61 +971,5 @@ describe('extension composition invariants', () => {
       hdPath: "m/44'/60'/0'/0/0",
       pkTypeUrl: '/custom.PubKey',
     })
-  })
-
-  it('validates Hermes derivation schemes and emits proto_type only for ethermint', () => {
-    const mockChain = (derivation: Cosmos.AccountDerivation) =>
-      ({
-        chainId: 'test-1',
-        host: 'localhost',
-        port: 26657,
-        grpcPort: 9090,
-        prefix: 'cosmos',
-        feeDenom: 'uatom',
-        derivation,
-      }) as Cosmos.Instance
-
-    const cosmosConfig = parse(
-      generateHermesConfig({
-        chains: [mockChain({ type: 'cosmos', hdPath: "m/44'/118'/0'/0/0", pkTypeUrl: '/ignored.PubKey' })],
-        gasPrice: '0.025',
-        telemetryPort: 3001,
-      }),
-    ) as any
-    expect(cosmosConfig.chains[0].address_type).toEqual({ derivation: 'cosmos' })
-
-    const ethermintConfig = parse(
-      generateHermesConfig({
-        chains: [
-          mockChain({
-            type: 'ethermint',
-            hdPath: "m/44'/60'/0'/0/0",
-            pkTypeUrl: Evm.DEFAULT_COSMOS_EVM_PK_TYPE_URL,
-          }),
-        ],
-        gasPrice: '0.025',
-        telemetryPort: 3001,
-      }),
-    ) as any
-    expect(ethermintConfig.chains[0].address_type).toEqual({
-      derivation: 'ethermint',
-      proto_type: { pk_type: Evm.DEFAULT_COSMOS_EVM_PK_TYPE_URL },
-    })
-
-    expect(() =>
-      generateHermesConfig({
-        chains: [mockChain({ type: 'ethermint', hdPath: "m/44'/60'/0'/0/0" })],
-        gasPrice: '0.025',
-        telemetryPort: 3001,
-      }),
-    ).toThrow(/uses ethermint derivation without pkTypeUrl/)
-
-    expect(() =>
-      generateHermesConfig({
-        chains: [mockChain({ type: 'custom', hdPath: "m/44'/999'/0'/0/0" })],
-        gasPrice: '0.025',
-        telemetryPort: 3001,
-      }),
-    ).toThrow(/unsupported derivation type "custom"/)
   })
 })

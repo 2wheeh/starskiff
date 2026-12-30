@@ -40,6 +40,22 @@ function startError(
   return new Error(lines.join('\n'), { cause })
 }
 
+function withTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+  onTimeout: () => Error,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(onTimeout())
+    }, ms)
+  })
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer) clearTimeout(timer)
+  })
+}
+
 /**
  * Creates a low-level process instance definition with managed lifecycle
  * (`start`, `stop`, `restart`, timeouts, event buffering, `Symbol.asyncDispose`).
@@ -179,24 +195,8 @@ export function define<P = undefined, R extends Definition = Definition>(
         const controller = new AbortController()
         let currentStartOp: Promise<void> | undefined
         currentStartOp = (async () => {
-          let startTimer: ReturnType<typeof setTimeout> | undefined
           let timedOut = false
           let startedCleanup = false
-          const startTimeout = new Promise<never>((_, reject) => {
-            startTimer = setTimeout(() => {
-              timedOut = true
-              const timeoutCause = new Error(`Instance "${name}" exceeded its ${timeout}ms start timeout.`)
-              const error = startError(
-                name,
-                timeoutCause,
-                attemptStartDiagnostics,
-                attemptDiagnosticOutput,
-                true,
-              )
-              controller.abort(error)
-              reject(error)
-            }, timeout)
-          })
 
           const rawStart = Promise.resolve().then(() => start({
             emitter: attemptEmitter,
@@ -214,7 +214,19 @@ export function define<P = undefined, R extends Definition = Definition>(
           }))
 
           try {
-            await Promise.race([rawStart, startTimeout])
+            await withTimeout(rawStart, timeout, () => {
+              timedOut = true
+              const timeoutCause = new Error(`Instance "${name}" exceeded its ${timeout}ms start timeout.`)
+              const error = startError(
+                name,
+                timeoutCause,
+                attemptStartDiagnostics,
+                attemptDiagnosticOutput,
+                true,
+              )
+              controller.abort(error)
+              return error
+            })
             if (activeAttemptId === attemptId && status === 'starting') {
               status = 'started'
             }
@@ -257,7 +269,6 @@ export function define<P = undefined, R extends Definition = Definition>(
             }
             throw error
           } finally {
-            if (startTimer) clearTimeout(startTimer)
             attemptEmitter.off('message', onAttemptMessage)
             if (!startedCleanup && startOperation === currentStartOp) {
               startOperation = undefined
@@ -275,17 +286,11 @@ export function define<P = undefined, R extends Definition = Definition>(
         if (status === 'stopping' && stopCleanupOperation) {
           const joinedAttemptId = activeAttemptId
           const joinedCleanup = stopCleanupOperation
-          let joinTimer: ReturnType<typeof setTimeout> | undefined
-          const joinTimeout = new Promise<never>((_, reject) => {
-            joinTimer = setTimeout(() => {
-              reject(new Error(`Instance "${name}" failed to stop in time.`))
-            }, timeout)
-          })
-          try {
-            await Promise.race([joinedCleanup, joinTimeout])
-          } finally {
-            if (joinTimer) clearTimeout(joinTimer)
-          }
+          await withTimeout(
+            joinedCleanup,
+            timeout,
+            () => new Error(`Instance "${name}" failed to stop in time.`),
+          )
           if (activeAttemptId !== joinedAttemptId) return
           const settledStatus = status as Status
           if (settledStatus === 'idle' || settledStatus === 'stopped') return
@@ -298,18 +303,14 @@ export function define<P = undefined, R extends Definition = Definition>(
         const stopEmitter = activeAttemptEmitter ?? mitt<Events>()
         let currentStopOp: Promise<void> | undefined
         currentStopOp = (async () => {
-          let stopTimer: ReturnType<typeof setTimeout> | undefined
           let timedOut = false
-          const stopTimeout = new Promise<never>((_, reject) => {
-            stopTimer = setTimeout(() => {
-              timedOut = true
-              reject(new Error(`Instance "${name}" failed to stop in time.`))
-            }, timeout)
-          })
           const rawStop = Promise.resolve().then(() => stop({ emitter: stopEmitter, status: self.status }))
 
           try {
-            await Promise.race([rawStop, stopTimeout])
+            await withTimeout(rawStop, timeout, () => {
+              timedOut = true
+              return new Error(`Instance "${name}" failed to stop in time.`)
+            })
             if (activeAttemptId === stopAttemptId) {
               status = 'stopped'
               clearRuntimeState()
@@ -339,7 +340,6 @@ export function define<P = undefined, R extends Definition = Definition>(
             }
             throw error
           } finally {
-            if (stopTimer) clearTimeout(stopTimer)
             if (stopOperation === currentStopOp) stopOperation = undefined
           }
         })()

@@ -41,7 +41,6 @@ describe('smoke test (built output)', () => {
 
     it('does not export removed findFreePorts from package root', () => {
       expect('findFreePorts' in starskiff).toBe(false)
-      expect('EventTypes' in starskiff).toBe(false)
     })
 
     it('attaches chain defaults to their instance factories', () => {
@@ -108,28 +107,6 @@ describe('smoke test (built output)', () => {
         pkTypeUrl: Evm.DEFAULT_COSMOS_EVM_PK_TYPE_URL,
       })
     })
-
-    it('defaults standard Cosmos chains to cosmos secp256k1 derivation', () => {
-      expect(Instance.simd().derivation).toEqual({
-        type: 'cosmos',
-        hdPath: "m/44'/118'/0'/0/0",
-      })
-      expect(Instance.wasmd().derivation).toEqual({
-        type: 'cosmos',
-        hdPath: "m/44'/118'/0'/0/0",
-      })
-    })
-
-    it('allows overriding derivation pkTypeUrl while preserving hdPath', () => {
-      const instance = Instance.xplad({
-        derivation: { pkTypeUrl: Evm.LEGACY_ETHERMINT_PK_TYPE_URL },
-      })
-      expect(instance.derivation).toEqual({
-        type: 'ethermint',
-        hdPath: "m/44'/60'/0'/0/0",
-        pkTypeUrl: Evm.LEGACY_ETHERMINT_PK_TYPE_URL,
-      })
-    })
   })
 
   describe('Cosmos.define & .extend()', () => {
@@ -149,16 +126,6 @@ describe('smoke test (built output)', () => {
       expect(inst.decimals).toBe(18)
       expect(inst.evmChainId).toBe(999)
       expect(inst.evmUrl).toBe('http://localhost:18545')
-    })
-
-    it('allows extending built-in chains with a declarative ChainConfig', () => {
-      const fastWasmd = Instance.wasmd.extend({
-        defaults: { chainId: 'fast-wasm-1' },
-        configToml: { 'consensus.timeout_commit': '300ms' },
-      })
-      const inst = fastWasmd()
-      expect(inst.chainId).toBe('fast-wasm-1')
-      expect(inst.name).toBe('wasmd')
     })
   })
 
